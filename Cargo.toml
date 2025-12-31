@@ -1,6 +1,6 @@
 [package]
 name = "aidapter"
-version = "0.0.1"
+version = "0.0.2"
 authors = ["fn-a <mr.fna.co@gmail.com>"]
 edition = "2024"
 description = "Unified AI provider adapter for Rust"
