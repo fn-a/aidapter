@@ -3,7 +3,10 @@ name = "aidapter"
 version = "0.0.1"
 authors = ["fn-a <mr.fna.co@gmail.com>"]
 edition = "2024"
-description = "aidapter project"
+description = "Unified AI provider adapter for Rust"
 license = "MIT"
 
 [dependencies]
+serde = { version = "^1.0", features = ["derive"] }
+serde_json = "^1.0"
+chrono = "^0.4"
