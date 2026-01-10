@@ -3,6 +3,7 @@ name = "aidapter"
 version = "0.0.2"
 authors = ["fn-a <mr.fna.co@gmail.com>"]
 edition = "2024"
+repository = "https://github.com/fn-a/aidapter"
 description = "Unified AI provider adapter for Rust"
 license = "MIT"
 
