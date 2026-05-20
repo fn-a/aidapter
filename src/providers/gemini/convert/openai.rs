@@ -72,7 +72,7 @@ impl From<&OpenAIChatRequest> for ChatRequest {
             response_mime_type: None,
             response_schema: None,
             candidate_count: req.n,
-            max_output_tokens: req.max_tokens.or(req.max_completion_tokens),
+            max_output_tokens: req.max_completion_tokens.or(req.max_tokens),
             temperature: req.temperature,
             top_p: req.top_p,
             top_k: None,

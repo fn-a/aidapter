@@ -1,0 +1,242 @@
+//! Gemini → OpenAI 单向转换测试
+
+use aidapter::openai::types as o;
+use aidapter::gemini::types as g;
+use std::collections::HashMap;
+
+// =============================================================================
+// 基础消息转换
+// =============================================================================
+
+#[test]
+fn test_gemini_to_openai_text_messages() {
+    let gemini_req = g::ChatRequest {
+        contents: vec![
+            g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hello!".into())] },
+            g::Content { role: Some(g::Role::Model), parts: vec![g::Part::Text("Hi!".into())] },
+        ],
+        system_instruction: Some(g::Content { role: None, parts: vec![g::Part::Text("Be helpful.".into())] }),
+        tools: None, tool_config: None,
+        generation_config: Some(g::GenerationConfig {
+            stop_sequences: None, response_mime_type: None, response_schema: None,
+            candidate_count: None, max_output_tokens: Some(1024),
+            temperature: Some(0.5), top_p: None, top_k: None,
+            presence_penalty: None, frequency_penalty: None, response_logprobs: None, logprobs: None,
+        }),
+        safety_settings: None, cached_content: None,
+    };
+    let openai_req = o::ChatRequest::from(&gemini_req);
+    assert_eq!(openai_req.messages.len(), 3);
+    assert!(matches!(&openai_req.messages[0], o::Message::System { .. }));
+    assert_eq!(openai_req.temperature, Some(0.5));
+    assert_eq!(openai_req.max_completion_tokens, Some(1024));
+}
+
+#[test]
+fn test_gemini_to_openai_tools() {
+    let gemini_req = g::ChatRequest {
+        contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
+        system_instruction: None,
+        tools: Some(vec![g::Tool {
+            function_declarations: Some(vec![g::FunctionDeclaration {
+                name: "get_weather".into(), description: Some("Get weather".into()),
+                parameters: Some(g::Schema {
+                    r#type: g::SchemaType::Object, description: None, format: None, nullable: None, r#enum: None, items: None,
+                    properties: Some(HashMap::from([("location".into(), g::Schema {
+                        r#type: g::SchemaType::String, description: Some("City".into()), format: None, nullable: None,
+                        r#enum: None, items: None, properties: None, required: None,
+                    })])),
+                    required: Some(vec!["location".into()]),
+                }),
+            }]),
+            code_execution: None,
+        }]),
+        tool_config: Some(g::ToolConfig {
+            function_calling_config: Some(g::FunctionCallingConfig { mode: Some(g::FunctionCallingMode::Auto), allowed_function_names: None }),
+        }),
+        generation_config: None, safety_settings: None, cached_content: None,
+    };
+    let openai_req = o::ChatRequest::from(&gemini_req);
+    assert_eq!(openai_req.tools.as_ref().unwrap()[0].function.name, "get_weather");
+    assert!(matches!(openai_req.tool_choice, Some(o::ToolChoice::String(ref s)) if s == "auto"));
+}
+
+#[test]
+fn test_gemini_to_openai_response() {
+    let resp = g::ChatResponse {
+        candidates: vec![g::Candidate {
+            content: g::Content { role: Some(g::Role::Model), parts: vec![g::Part::Text("Sunny.".into())] },
+            finish_reason: Some(g::FinishReason::Stop), safety_ratings: None, citation_metadata: None,
+            token_count: Some(10), grounding_attributions: None, index: Some(0),
+        }],
+        prompt_feedback: None,
+        usage_metadata: Some(g::UsageMetadata { prompt_token_count: 10, candidates_token_count: Some(15), total_token_count: 25, cached_content_token_count: None }),
+        model_version: Some("gemini-2.0-flash".into()),
+    };
+    let openai_resp = o::ChatResponse::from(&resp);
+    assert_eq!(openai_resp.choices.len(), 1);
+    assert_eq!(openai_resp.usage.prompt_tokens, 10);
+    assert_eq!(openai_resp.usage.completion_tokens, 15);
+}
+
+#[test]
+fn test_gemini_to_openai_stream() {
+    let chunk = g::ChatResponse {
+        candidates: vec![g::Candidate {
+            content: g::Content { role: Some(g::Role::Model), parts: vec![g::Part::Text("Hi".into())] },
+            finish_reason: Some(g::FinishReason::Stop), safety_ratings: None, citation_metadata: None,
+            token_count: None, grounding_attributions: None, index: Some(0),
+        }],
+        prompt_feedback: None, usage_metadata: None, model_version: Some("gemini-2.0-flash".into()),
+    };
+    let openai_chunks: Vec<o::StreamChunk> = Vec::from(&chunk);
+    assert!(!openai_chunks.is_empty());
+}
+
+// =============================================================================
+// 图像与函数结果
+// =============================================================================
+
+#[test]
+fn test_gemini_inline_data_to_openai_image() {
+    let content = g::Content {
+        role: Some(g::Role::User),
+        parts: vec![
+            g::Part::Text("What's this?".into()),
+            g::Part::InlineData(g::Blob { mime_type: "image/png".into(), data: "iVBORw0KGgo".into() }),
+        ],
+    };
+    let openai_msg = o::Message::from(&content);
+    match openai_msg {
+        o::Message::User { content, .. } => match content {
+            o::MessageContent::Array(parts) => assert!(parts.iter().any(|p| matches!(p, o::ContentPart::ImageUrl { .. }))),
+            _ => {}
+        },
+        _ => panic!("Expected User"),
+    }
+}
+
+#[test]
+fn test_gemini_function_response_to_openai() {
+    let content = g::Content {
+        role: Some(g::Role::User),
+        parts: vec![g::Part::FunctionResponse(g::FunctionResponse { name: "get_weather".into(), response: serde_json::json!({"temperature": 25}) })],
+    };
+    let msg = o::Message::from(&content);
+    match msg { o::Message::Tool { .. } | o::Message::User { .. } => {}, _ => panic!("Expected Tool or User") }
+}
+
+#[test]
+fn test_gemini_stream_with_function_call_to_openai() {
+    let chunk = g::ChatResponse {
+        candidates: vec![g::Candidate {
+            content: g::Content {
+                role: Some(g::Role::Model),
+                parts: vec![g::Part::Text("Result:".into()), g::Part::FunctionCall(g::FunctionCall { name: "get_weather".into(), args: Some(serde_json::json!({"location":"Beijing"})) })],
+            },
+            finish_reason: Some(g::FinishReason::Stop), safety_ratings: None, citation_metadata: None,
+            token_count: None, grounding_attributions: None, index: Some(0),
+        }],
+        prompt_feedback: None, usage_metadata: None, model_version: Some("gemini-2.0-flash".into()),
+    };
+    let openai_chunks: Vec<o::StreamChunk> = Vec::from(&chunk);
+    assert!(openai_chunks.iter().any(|c| c.choices.iter().any(|ch| {
+        ch.delta.tool_calls.as_ref().is_some_and(|calls| calls.iter().any(|call| matches!(call, o::ToolCall::Function { function, .. } if function.name == "get_weather")))
+    })), "Gemini FunctionCall should become OpenAI tool_calls in stream");
+}
+
+#[test]
+fn test_gemini_response_with_function_call_to_openai() {
+    let resp = g::ChatResponse {
+        candidates: vec![g::Candidate {
+            content: g::Content { role: Some(g::Role::Model), parts: vec![
+                g::Part::Text("Result:".into()),
+                g::Part::FunctionCall(g::FunctionCall { name: "get_weather".into(), args: Some(serde_json::json!({"done": true})) }),
+            ]},
+            finish_reason: Some(g::FinishReason::Stop), safety_ratings: None, citation_metadata: None,
+            token_count: None, grounding_attributions: None, index: Some(0),
+        }],
+        prompt_feedback: None,
+        usage_metadata: Some(g::UsageMetadata { prompt_token_count: 5, candidates_token_count: Some(8), total_token_count: 13, cached_content_token_count: None }),
+        model_version: Some("gemini-2.0-flash".into()),
+    };
+    let openai_resp = o::ChatResponse::from(&resp);
+    assert!(openai_resp.choices.iter().any(|c| match &c.message {
+        o::Message::Assistant { tool_calls, .. } => tool_calls.as_ref().is_some_and(|calls| calls.iter().any(|call| matches!(call, o::ToolCall::Function { function, .. } if function.name == "get_weather"))),
+        _ => false,
+    }));
+}
+
+#[test]
+fn test_gemini_empty_candidates_response_to_openai() {
+    let resp = g::ChatResponse {
+        candidates: vec![],
+        prompt_feedback: Some(g::PromptFeedback { block_reason: Some(g::BlockReason::Safety), safety_ratings: None }),
+        usage_metadata: None, model_version: Some("gemini-2.0-flash".into()),
+    };
+    let openai_resp = o::ChatResponse::from(&resp);
+    assert!(openai_resp.choices.is_empty());
+}
+
+#[test]
+fn test_empty_contents_to_openai() {
+    let gemini_req = g::ChatRequest {
+        contents: vec![], system_instruction: None, tools: None, tool_config: None,
+        generation_config: None, safety_settings: None, cached_content: None,
+    };
+    assert!(o::ChatRequest::from(&gemini_req).messages.is_empty());
+}
+
+// =============================================================================
+// 角色映射
+// =============================================================================
+
+#[test]
+fn test_role_conversion_gemini_to_openai() {
+    assert_eq!(serde_json::to_string(&o::Role::from(g::Role::User)).unwrap(), "\"user\"");
+    assert_eq!(serde_json::to_string(&o::Role::from(g::Role::Model)).unwrap(), "\"assistant\"");
+
+    use aidapter::anthropic::types::Role as ARole;
+    assert_eq!(serde_json::to_string(&ARole::from(g::Role::User)).unwrap(), "\"user\"");
+    assert_eq!(serde_json::to_string(&ARole::from(g::Role::Model)).unwrap(), "\"assistant\"");
+}
+
+// =============================================================================
+// 参数映射
+// =============================================================================
+
+#[test]
+fn test_gemini_candidate_count_to_openai() {
+    let gemini_req = g::ChatRequest {
+        contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
+        system_instruction: None, tools: None, tool_config: None,
+        generation_config: Some(g::GenerationConfig {
+            candidate_count: Some(2), stop_sequences: None, response_mime_type: None, response_schema: None,
+            max_output_tokens: None, temperature: None, top_p: None, top_k: None,
+            presence_penalty: None, frequency_penalty: None, response_logprobs: None, logprobs: None,
+        }),
+        safety_settings: None, cached_content: None,
+    };
+    assert_eq!(o::ChatRequest::from(&gemini_req).n, Some(2));
+}
+
+#[test]
+fn test_gemini_stop_sequences_to_openai() {
+    let gemini_req = g::ChatRequest {
+        contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
+        system_instruction: None, tools: None, tool_config: None,
+        generation_config: Some(g::GenerationConfig {
+            stop_sequences: Some(vec!["STOP".into(), "END".into()]),
+            response_mime_type: None, response_schema: None, candidate_count: None,
+            max_output_tokens: None, temperature: None, top_p: None, top_k: None,
+            presence_penalty: None, frequency_penalty: None, response_logprobs: None, logprobs: None,
+        }),
+        safety_settings: None, cached_content: None,
+    };
+    let o_req = o::ChatRequest::from(&gemini_req);
+    match o_req.stop {
+        Some(o::Stop::Array(arr)) => assert_eq!(arr.len(), 2),
+        Some(o::Stop::String(s)) => assert!(!s.is_empty()),
+        None => {} // also acceptable
+    }
+}

@@ -89,7 +89,7 @@ impl From<&OpenAIChatRequest> for ChatRequest {
         ChatRequest {
             model: req.model.clone(),
             messages,
-            max_tokens: req.max_tokens.or(req.max_completion_tokens).unwrap_or(1024),
+            max_tokens: req.max_completion_tokens.or(req.max_tokens).unwrap_or(1024),
             system,
             temperature: req.temperature,
             top_p: req.top_p,

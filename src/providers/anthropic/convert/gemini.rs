@@ -84,7 +84,7 @@ impl From<&GeminiChatRequest> for ChatRequest {
             };
 
         ChatRequest {
-            model: String::new(), // 模型名称需要在调用时设置
+            model: "unknown".to_string(), // Gemini 请求中没有 model 字段，使用默认值
             messages,
             max_tokens,
             system,
@@ -99,6 +99,14 @@ impl From<&GeminiChatRequest> for ChatRequest {
     }
 }
 
+impl From<(&GeminiChatRequest, String)> for ChatRequest {
+    fn from((req, model): (&GeminiChatRequest, String)) -> Self {
+        let mut req = Self::from(req);
+        req.model = model;
+        req
+    }
+}
+
 impl From<&GeminiContent> for Message {
     fn from(content: &GeminiContent) -> Self {
         let role = content.role.as_ref().map(|r| match r {
@@ -107,6 +115,7 @@ impl From<&GeminiContent> for Message {
         }).unwrap_or(Role::User);
 
         let mut content_parts = Vec::new();
+        let mut call_index = 0u32;
 
         for part in &content.parts {
             match part {
@@ -114,7 +123,8 @@ impl From<&GeminiContent> for Message {
                     content_parts.push(ContentPart::Text { text: text.clone() });
                 }
                 GeminiPart::FunctionCall(call) => {
-                    let tool_use_id = format!("toolu_{}_{}", call.name, chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                    let tool_use_id = format!("toolu_{}_{}", call.name, call_index);
+                    call_index += 1;
                     content_parts.push(ContentPart::ToolUse {
                         id: tool_use_id,
                         name: call.name.clone(),
@@ -224,6 +234,7 @@ impl From<&GeminiChatResponse> for ChatResponse {
 
         // 处理第一个候选响应
         if let Some(candidate) = resp.candidates.first() {
+            let mut call_index = 0u32;
             for part in &candidate.content.parts {
                 match part {
                     GeminiPart::Text(text) => {
@@ -232,8 +243,8 @@ impl From<&GeminiChatResponse> for ChatResponse {
                         });
                     }
                     GeminiPart::FunctionCall(call) => {
-                        // 生成唯一的tool use ID
-                        let tool_use_id = format!("toolu_{}_{}", call.name, chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                        let tool_use_id = format!("toolu_{}_{}", call.name, call_index);
+                        call_index += 1;
                         
                         content_parts.push(ContentPart::ToolUse {
                             id: tool_use_id,
@@ -297,6 +308,7 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
         // 处理第一个候选响应
         if let Some(candidate) = chunk.candidates.first() {
             let mut block_index = 0u32;
+            let mut call_index = 0u32;
 
             for part in &candidate.content.parts {
                 match part {
@@ -339,8 +351,8 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
                         block_index += 1;
                     }
                     GeminiPart::FunctionCall(call) => {
-                        // 生成唯一的tool use ID
-                        let tool_use_id = format!("toolu_{}_{}", call.name, chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                        let tool_use_id = format!("toolu_{}_{}", call.name, call_index);
+                        call_index += 1;
                         
                         // 发送工具调用开始
                         chunks.push(StreamChunk {

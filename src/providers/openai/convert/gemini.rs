@@ -99,7 +99,7 @@ impl From<&GeminiChatRequest> for ChatRequest {
             };
 
         ChatRequest {
-            model: String::new(), // 模型名称需要在调用时设置
+            model: "unknown".to_string(), // Gemini 请求中没有 model 字段，使用默认值
             messages,
             tools,
             tool_choice,
@@ -138,6 +138,14 @@ impl From<&GeminiChatRequest> for ChatRequest {
     }
 }
 
+impl From<(&GeminiChatRequest, String)> for ChatRequest {
+    fn from((req, model): (&GeminiChatRequest, String)) -> Self {
+        let mut req = Self::from(req);
+        req.model = model;
+        req
+    }
+}
+
 impl From<&GeminiContent> for Message {
     fn from(content: &GeminiContent) -> Self {
         let role = content.role.as_ref().map(|r| match r {
@@ -148,6 +156,10 @@ impl From<&GeminiContent> for Message {
         let mut texts = Vec::new();
         let mut tool_calls = Vec::new();
         let mut content_parts = Vec::new();
+        // 收集 FunctionResponse，避免直接返回导致丢弃其他 parts
+        let mut refer_resp: Option<(String, String)> = None;
+        // 确定性 ID 计数器，代替时间戳
+        let mut call_index: u32 = 0;
 
         for part in &content.parts {
             match part {
@@ -160,7 +172,8 @@ impl From<&GeminiContent> for Message {
                         .map(|a| serde_json::to_string(a).unwrap_or_else(|_| "{}".to_string()))
                         .unwrap_or_else(|| "{}".to_string());
                     
-                    let tool_call_id = format!("call_{}_{}", call.name, Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                    let tool_call_id = format!("call_{}_{}", call.name, call_index);
+                    call_index += 1;
                     
                     tool_calls.push(ToolCall::Function {
                         id: tool_call_id,
@@ -171,11 +184,11 @@ impl From<&GeminiContent> for Message {
                     });
                 }
                 GeminiPart::FunctionResponse(resp) => {
-                    // 函数响应作为工具消息处理
-                    return Message::Tool {
-                        content: MessageContent::String(serde_json::to_string(&resp.response).unwrap_or_default()),
-                        tool_call_id: resp.name.clone(),
-                    };
+                    // 收集函数响应，循环结束后统一处理（避免直接返回导致其他 parts 丢失）
+                    refer_resp = Some((
+                        resp.name.clone(),
+                        serde_json::to_string(&resp.response).unwrap_or_default(),
+                    ));
                 }
                 GeminiPart::InlineData(blob) => {
                     content_parts.push(ContentPart::ImageUrl {
@@ -189,39 +202,47 @@ impl From<&GeminiContent> for Message {
             }
         }
 
-        match role {
-            "assistant" => {
-                let content = if texts.is_empty() {
-                    None
-                } else {
-                    Some(MessageContent::String(texts.join("\n")))
-                };
-                
-                Message::Assistant {
-                    content,
-                    tool_calls: if tool_calls.is_empty() { None } else { Some(tool_calls) },
-                    audio: None,
-                    function_call: None,
-                    name: None,
-                    refusal: None,
-                }
+        // FunctionResponse → Tool 消息，在循环完成后处理
+        if let Some((tool_name, tool_content)) = refer_resp {
+            Message::Tool {
+                content: MessageContent::String(tool_content),
+                tool_call_id: tool_name,
             }
-            _ => {
-                let content = if content_parts.len() == 1 {
-                    if let ContentPart::Text { text } = &content_parts[0] {
-                        MessageContent::String(text.clone())
+        } else {
+            match role {
+                "assistant" => {
+                    let content = if texts.is_empty() {
+                        None
+                    } else {
+                        Some(MessageContent::String(texts.join("\n")))
+                    };
+                    
+                    Message::Assistant {
+                        content,
+                        tool_calls: if tool_calls.is_empty() { None } else { Some(tool_calls) },
+                        audio: None,
+                        function_call: None,
+                        name: None,
+                        refusal: None,
+                    }
+                }
+                _ => {
+                    let content = if content_parts.len() == 1 {
+                        if let ContentPart::Text { text } = &content_parts[0] {
+                            MessageContent::String(text.clone())
+                        } else {
+                            MessageContent::Array(content_parts)
+                        }
+                    } else if content_parts.is_empty() {
+                        MessageContent::String(String::new())
                     } else {
                         MessageContent::Array(content_parts)
+                    };
+                    
+                    Message::User {
+                        content,
+                        name: None,
                     }
-                } else if content_parts.is_empty() {
-                    MessageContent::String(String::new())
-                } else {
-                    MessageContent::Array(content_parts)
-                };
-                
-                Message::User {
-                    content,
-                    name: None,
                 }
             }
         }
@@ -290,6 +311,7 @@ impl From<&GeminiChatResponse> for ChatResponse {
         let choices: Vec<Choice> = resp.candidates.iter().enumerate().map(|(i, candidate)| {
             let mut texts = Vec::new();
             let mut tool_calls = Vec::new();
+            let mut call_index: u32 = 0;
 
             for part in &candidate.content.parts {
                 match part {
@@ -301,8 +323,8 @@ impl From<&GeminiChatResponse> for ChatResponse {
                             .map(|a| serde_json::to_string(a).unwrap_or_else(|_| "{}".to_string()))
                             .unwrap_or_else(|| "{}".to_string());
                         
-                        // 生成唯一的tool call ID
-                        let tool_call_id = format!("call_{}_{}", call.name, Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                        let tool_call_id = format!("call_{}_{}", call.name, call_index);
+                        call_index += 1;
                         
                         tool_calls.push(ToolCall::Function {
                             id: tool_call_id,
@@ -379,6 +401,7 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
         for (i, candidate) in chunk.candidates.iter().enumerate() {
             let mut delta_content = None;
             let mut delta_tool_calls = Vec::new();
+            let mut call_index: u32 = 0;
 
             for part in &candidate.content.parts {
                 match part {
@@ -390,8 +413,8 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
                             .map(|a| serde_json::to_string(a).unwrap_or_else(|_| "{}".to_string()))
                             .unwrap_or_else(|| "{}".to_string());
                         
-                        // 生成唯一的tool call ID
-                        let tool_call_id = format!("call_{}_{}", call.name, Utc::now().timestamp_nanos_opt().unwrap_or(0));
+                        let tool_call_id = format!("call_{}_{}", call.name, call_index);
+                        call_index += 1;
                         
                         delta_tool_calls.push(ToolCall::Function {
                             id: tool_call_id,

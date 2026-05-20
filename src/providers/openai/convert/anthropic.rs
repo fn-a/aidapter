@@ -1,7 +1,7 @@
 use chrono::Utc;
 
 use crate::anthropic::prefix::{
-    AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage, AnthropicContent,
+    AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage, AnthropicSourceType,
     AnthropicContentPart, AnthropicRole, AnthropicTool, AnthropicToolChoice,
     AnthropicStreamEvent, AnthropicStreamChunk, AnthropicContentDelta,
 };
@@ -66,8 +66,9 @@ impl From<&AnthropicChatRequest> for ChatRequest {
             messages,
             temperature: req.temperature,
             top_p: req.top_p,
+            // 同时设置两个字段以兼容新旧模型（o系列需要 max_completion_tokens）
             max_tokens: Some(req.max_tokens),
-            max_completion_tokens: None,
+            max_completion_tokens: Some(req.max_tokens),
             stream: req.stream,
             stop: req.stop_sequences.clone().map(|seqs| {
                 if seqs.len() == 1 {
@@ -138,20 +139,15 @@ impl From<&AnthropicMessage> for Message {
     fn from(msg: &AnthropicMessage) -> Self {
         match msg.role {
             AnthropicRole::System => {
-                let content = match &msg.content {
-                    AnthropicContent::Text(text) => MessageContent::String(text.clone()),
-                    AnthropicContent::Parts(parts) => {
-                        let texts: Vec<String> = parts.iter()
-                            .filter_map(|part| {
-                                match part {
-                                    AnthropicContentPart::Text { text } => Some(text.clone()),
-                                    _ => None,
-                                }
-                            })
-                            .collect();
-                        MessageContent::String(texts.join("\n"))
-                    }
-                };
+                let content = MessageContent::String(
+                    msg.content.to_parts().iter()
+                        .filter_map(|p| match p {
+                            AnthropicContentPart::Text { text } => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                );
                 
                 Message::System {
                     content,
@@ -159,56 +155,59 @@ impl From<&AnthropicMessage> for Message {
                 }
             }
             AnthropicRole::User => {
-                let content = match &msg.content {
-                    AnthropicContent::Text(text) => MessageContent::String(text.clone()),
-                    AnthropicContent::Parts(parts) => {
-                        let mut content_parts = Vec::new();
-                        
-                        for part in parts {
-                            match part {
-                                AnthropicContentPart::Text { text } => {
-                                    content_parts.push(ContentPart::Text { text: text.clone() });
-                                }
-                                AnthropicContentPart::Image { source } => {
-                                    content_parts.push(ContentPart::ImageUrl {
-                                        image_url: PartImageUrl {
-                                            url: source.data.clone(),
-                                            detail: None,
-                                        }
-                                    });
-                                }
-                                AnthropicContentPart::Document { source } => {
-                                    content_parts.push(ContentPart::Text { 
-                                        text: format!("[Document: {}]", source.media_type.to_string()) 
-                                    });
-                                }
-                                AnthropicContentPart::ToolUse { .. } => {
-                                    content_parts.push(ContentPart::Text { 
-                                        text: "[Tool use not supported in user messages]".to_string() 
-                                    });
-                                }
-                                AnthropicContentPart::ToolResult { .. } => {
-                                    content_parts.push(ContentPart::Text { 
-                                        text: "[Tool result not supported in user messages]".to_string() 
-                                    });
-                                }
-                                AnthropicContentPart::Thinking { thinking, .. } => {
-                                    content_parts.push(ContentPart::Text { 
-                                        text: format!("[Thinking] {}", thinking) 
-                                    });
-                                }
-                            }
+                let mut content_parts = Vec::new();
+                for part in msg.content.to_parts().iter() {
+                    match part {
+                        AnthropicContentPart::Text { text } => {
+                            content_parts.push(ContentPart::Text { text: text.clone() });
                         }
-                        
-                        if content_parts.len() == 1 {
-                            match &content_parts[0] {
-                                ContentPart::Text { text } => MessageContent::String(text.clone()),
-                                _ => MessageContent::Array(content_parts),
-                            }
-                        } else {
-                            MessageContent::Array(content_parts)
+                        AnthropicContentPart::Image { source } => {
+                            // 根据 source 类型构造正确的 URL：
+                            // BASE64  → data:{media_type};base64,{data}
+                            // URL     → 直接使用 data 字段（已经是 URL）
+                            let url = match source.r#type {
+                                AnthropicSourceType::BASE64 => {
+                                    format!("data:{};base64,{}", source.media_type.to_string(), source.data)
+                                }
+                                AnthropicSourceType::URL => source.data.clone(),
+                            };
+                            content_parts.push(ContentPart::ImageUrl {
+                                image_url: PartImageUrl {
+                                    url,
+                                    detail: None,
+                                }
+                            });
+                        }
+                        AnthropicContentPart::Document { source } => {
+                            content_parts.push(ContentPart::Text { 
+                                text: format!("[Document: {}]", source.media_type.to_string()) 
+                            });
+                        }
+                        AnthropicContentPart::ToolUse { .. } => {
+                            content_parts.push(ContentPart::Text { 
+                                text: "[Tool use not supported in user messages]".to_string() 
+                            });
+                        }
+                        AnthropicContentPart::ToolResult { .. } => {
+                            content_parts.push(ContentPart::Text { 
+                                text: "[Tool result not supported in user messages]".to_string() 
+                            });
+                        }
+                        AnthropicContentPart::Thinking { thinking, .. } => {
+                            content_parts.push(ContentPart::Text { 
+                                text: format!("[Thinking] {}", thinking) 
+                            });
                         }
                     }
+                }
+                        
+                let content = if content_parts.len() == 1 {
+                    match &content_parts[0] {
+                        ContentPart::Text { text } => MessageContent::String(text.clone()),
+                        _ => MessageContent::Array(content_parts),
+                    }
+                } else {
+                    MessageContent::Array(content_parts)
                 };
                 
                 Message::User {
@@ -220,41 +219,33 @@ impl From<&AnthropicMessage> for Message {
                 let mut texts = Vec::new();
                 let mut calls = Vec::new();
                 
-                match &msg.content {
-                    AnthropicContent::Text(text) => {
-                        texts.push(text.clone());
-                    }
-                    AnthropicContent::Parts(parts) => {
-                        for part in parts {
-                            match part {
-                                AnthropicContentPart::Text { text } => {
-                                    texts.push(text.clone());
-                                }
-                                AnthropicContentPart::ToolUse { id, name, input } => {
-                                    let args = serde_json::to_string(input)
-                                        .unwrap_or_else(|_| "{}".to_string());
-                                    
-                                    calls.push(ToolCall::Function {
-                                        id: id.clone(),
-                                        function: FunctionCall {
-                                            name: name.clone(),
-                                            arguments: args,
-                                        },
-                                    });
-                                }
-                                AnthropicContentPart::ToolResult { .. } => {
-                                    // Tool results shouldn't appear in assistant messages
-                                }
-                                AnthropicContentPart::Image { source } => {
-                                    texts.push(format!("[Image: {}]", source.media_type.to_string()));
-                                }
-                                AnthropicContentPart::Document { source } => {
-                                    texts.push(format!("[Document: {}]", source.media_type.to_string()));
-                                }
-                                AnthropicContentPart::Thinking { thinking, .. } => {
-                                    texts.push(format!("[Thinking] {}", thinking));
-                                }
-                            }
+                for part in msg.content.to_parts().iter() {
+                    match part {
+                        AnthropicContentPart::Text { text } => {
+                            texts.push(text.clone());
+                        }
+                        AnthropicContentPart::ToolUse { id, name, input } => {
+                            let args = serde_json::to_string(input)
+                                .unwrap_or_else(|_| "{}".to_string());
+                            calls.push(ToolCall::Function {
+                                id: id.clone(),
+                                function: FunctionCall {
+                                    name: name.clone(),
+                                    arguments: args,
+                                },
+                            });
+                        }
+                        AnthropicContentPart::ToolResult { .. } => {
+                            // 工具调用结果不应该出现在 assistant messages 中
+                        }
+                        AnthropicContentPart::Image { source } => {
+                            texts.push(format!("[Image: {}]", source.media_type.to_string()));
+                        }
+                        AnthropicContentPart::Document { source } => {
+                            texts.push(format!("[Document: {}]", source.media_type.to_string()));
+                        }
+                        AnthropicContentPart::Thinking { thinking, .. } => {
+                            texts.push(format!("[Thinking] {}", thinking));
                         }
                     }
                 }
@@ -274,31 +265,23 @@ impl From<&AnthropicMessage> for Message {
                 }
             }
             AnthropicRole::Tool => {
-                // Anthropic的Tool角色消息应该从content中提取tool_use_id
+                // Anthropic 的 Tool 角色信息从 content 中提取 tool_use_id
                 let mut tool_call_id = String::new();
                 let mut content_text = String::new();
                 
-                match &msg.content {
-                    AnthropicContent::Text(text) => {
-                        content_text = text.clone();
-                    }
-                    AnthropicContent::Parts(parts) => {
-                        for part in parts {
-                            match part {
-                                AnthropicContentPart::Text { text } => {
-                                    content_text.push_str(text);
-                                }
-                                AnthropicContentPart::ToolResult { tool_use_id, content, .. } => {
-                                    tool_call_id = tool_use_id.clone();
-                                    content_text = content.clone();
-                                }
-                                _ => {}
-                            }
+                for part in msg.content.to_parts().iter() {
+                    match part {
+                        AnthropicContentPart::Text { text } => {
+                            content_text.push_str(text);
                         }
+                        AnthropicContentPart::ToolResult { tool_use_id, content, .. } => {
+                            tool_call_id = tool_use_id.clone();
+                            content_text = content.clone();
+                        }
+                        _ => {}
                     }
-                };
-                
-                // 如果没有找到tool_use_id，使用默认值
+                }
+                // 如果没有找到 tool_use_id，使用默认值
                 if tool_call_id.is_empty() {
                     tool_call_id = "unknown_tool_call".to_string();
                 }

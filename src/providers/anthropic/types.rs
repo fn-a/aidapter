@@ -1,4 +1,5 @@
 use std::fmt;
+use std::borrow::Cow;
 use serde::{Serialize, Deserialize};
 use serde_json::Value;
 
@@ -36,6 +37,17 @@ pub struct Message {
 pub enum Content {
     Text(String),
     Parts(Vec<ContentPart>),
+}
+
+impl Content {
+    /// 将 Content 统一转为 ContentPart 列表，消除 Text/Parts 分支
+    /// Parts 变体返回借用引用（零分配），Text 变体才分配
+    pub fn to_parts(&self) -> Cow<'_, [ContentPart]> {
+        match self {
+            Content::Text(s) => Cow::Owned(vec![ContentPart::Text { text: s.clone() }]),
+            Content::Parts(parts) => Cow::Borrowed(parts),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -135,6 +147,8 @@ pub enum ToolChoice {
 pub struct ChatResponse {
     pub id: String,
     pub r#type: String,
+    // API 中 role 永远是 "assistant"
+    #[serde(default = "Role::default")] 
     pub role: Role,
     pub content: Vec<ContentPart>,
     pub model: String,
@@ -162,6 +176,10 @@ pub enum Role {
     User,
     Assistant,
     Tool,
+}
+
+impl Default for Role {
+    fn default() -> Self { Self::Assistant }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

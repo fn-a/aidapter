@@ -1,7 +1,7 @@
 //! Anthropic -> Gemini 转换
 
 use crate::anthropic::prefix::{
-    AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage, AnthropicContent,
+    AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage,
     AnthropicContentPart, AnthropicRole, AnthropicTool, AnthropicToolChoice,
     AnthropicStreamChunk, AnthropicStreamEvent, AnthropicContentDelta,
 };
@@ -111,44 +111,37 @@ impl From<&AnthropicMessage> for Content {
             }
         );
 
-        match &msg.content {
-            AnthropicContent::Text(text) => {
-                parts.push(Part::Text(text.clone()));
-            }
-            AnthropicContent::Parts(content_parts) => {
-                for part in content_parts {
-                    match part {
-                        AnthropicContentPart::Text { text } => {
-                            parts.push(Part::Text(text.clone()));
-                        }
-                        AnthropicContentPart::Image { source } => {
-                            parts.push(Part::InlineData(super::types::Blob {
-                                mime_type: source.media_type.to_string(),
-                                data: source.data.clone(),
-                            }));
-                        }
-                        AnthropicContentPart::Document { source } => {
-                            parts.push(Part::InlineData(super::types::Blob {
-                                mime_type: source.media_type.to_string(),
-                                data: source.data.clone(),
-                            }));
-                        }
-                        AnthropicContentPart::ToolUse { id: _, name, input } => {
-                            parts.push(Part::FunctionCall(FunctionCall {
-                                name: name.clone(),
-                                args: Some(input.clone()),
-                            }));
-                        }
-                        AnthropicContentPart::ToolResult { tool_use_id, content, .. } => {
-                            parts.push(Part::FunctionResponse(super::types::FunctionResponse {
-                                name: tool_use_id.clone(),
-                                response: serde_json::json!({ "result": content }),
-                            }));
-                        }
-                        AnthropicContentPart::Thinking { thinking, .. } => {
-                            parts.push(Part::Text(format!("[Thinking: {}]", thinking)));
-                        }
-                    }
+        for part in msg.content.to_parts().iter() {
+            match part {
+                AnthropicContentPart::Text { text } => {
+                    parts.push(Part::Text(text.clone()));
+                }
+                AnthropicContentPart::Image { source } => {
+                    parts.push(Part::InlineData(super::types::Blob {
+                        mime_type: source.media_type.to_string(),
+                        data: source.data.clone(),
+                    }));
+                }
+                AnthropicContentPart::Document { source } => {
+                    parts.push(Part::InlineData(super::types::Blob {
+                        mime_type: source.media_type.to_string(),
+                        data: source.data.clone(),
+                    }));
+                }
+                AnthropicContentPart::ToolUse { id: _, name, input } => {
+                    parts.push(Part::FunctionCall(FunctionCall {
+                        name: name.clone(),
+                        args: Some(input.clone()),
+                    }));
+                }
+                AnthropicContentPart::ToolResult { tool_use_id, content, .. } => {
+                    parts.push(Part::FunctionResponse(super::types::FunctionResponse {
+                        name: tool_use_id.clone(),
+                        response: serde_json::json!({ "result": content }),
+                    }));
+                }
+                AnthropicContentPart::Thinking { thinking, .. } => {
+                    parts.push(Part::Text(format!("[Thinking: {}]", thinking)));
                 }
             }
         }
