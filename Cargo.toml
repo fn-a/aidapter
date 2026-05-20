@@ -1,6 +1,6 @@
 [package]
 name = "aidapter"
-version = "0.0.2"
+version = "0.0.3"
 authors = ["fn-a <mr.fna.co@gmail.com>"]
 edition = "2024"
 repository = "https://github.com/fn-a/aidapter"
