@@ -783,3 +783,40 @@ impl From<&StreamChunk> for Vec<u8> {
         serde_json::to_vec(chunk).unwrap_or_default()
     }
 }
+
+// =============================================================================
+// 模型列表 / 详情 相关类型
+// API: GET https://generativelanguage.googleapis.com/v1beta/models
+//      GET https://generativelanguage.googleapis.com/v1beta/{name=models/*}
+// =============================================================================
+
+/// Gemini 模型信息
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    /// 资源名，如 "models/gemini-2.0-flash"
+    pub name: String,
+    pub version: String,
+    pub display_name: String,
+    pub description: String,
+    pub input_token_limit: u32,
+    pub output_token_limit: u32,
+    pub supported_generation_methods: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_model_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_k: Option<u32>,
+}
+
+/// Gemini 模型列表响应
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelList {
+    pub models: Vec<ModelInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_page_token: Option<String>,
+}

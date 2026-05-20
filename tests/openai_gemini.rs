@@ -59,7 +59,7 @@ fn test_openai_to_gemini_tools() {
 }
 
 #[test]
-fn test_openai_tool_call_to_gemini() {
+fn test_openai_to_gemini_tool_call() {
     let msg = o::Message::Assistant {
         content: Some(o::MessageContent::String("Checking.".into())),
         tool_calls: Some(vec![o::ToolCall::Function {
@@ -100,7 +100,7 @@ fn test_openai_to_gemini_stream() {
 }
 
 #[test]
-fn test_empty_messages_to_gemini() {
+fn test_openai_to_gemini_empty_messages() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(), messages: vec![],
         tools: None, tool_choice: None, parallel_tool_calls: None, temperature: None, top_p: None,
@@ -119,7 +119,7 @@ fn test_empty_messages_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_openai_image_to_gemini_inline_data() {
+fn test_openai_to_gemini_image_inline_data() {
     let msg = o::Message::User {
         content: o::MessageContent::Array(vec![
             o::ContentPart::Text { text: "What's this?".into() },
@@ -132,14 +132,14 @@ fn test_openai_image_to_gemini_inline_data() {
 }
 
 #[test]
-fn test_openai_tool_response_to_gemini() {
+fn test_openai_to_gemini_tool_response() {
     let msg = o::Message::Tool { content: o::MessageContent::String("25°C".into()), tool_call_id: "call_123".into() };
     let content = g::Content::from(&msg);
     assert!(content.parts.iter().any(|p| matches!(p, g::Part::FunctionResponse(r) if r.name == "call_123")));
 }
 
 #[test]
-fn test_openai_stream_with_tool_calls_to_gemini() {
+fn test_openai_to_gemini_stream_with_tool_calls() {
     let chunk = o::StreamChunk {
         id: "chatcmpl-123".into(), object: "chat.completion.chunk".into(), created: 1700000000, model: "gpt-4o".into(),
         choices: vec![o::StreamChoice {
@@ -156,7 +156,7 @@ fn test_openai_stream_with_tool_calls_to_gemini() {
 }
 
 #[test]
-fn test_openai_response_with_tool_calls_to_gemini() {
+fn test_openai_to_gemini_response_with_tool_calls() {
     let resp = o::ChatResponse {
         id: "chatcmpl-789".into(), model: "gpt-4o".into(),
         choices: vec![o::Choice {
@@ -180,7 +180,7 @@ fn test_openai_response_with_tool_calls_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_openai_audio_content_to_gemini() {
+fn test_openai_to_gemini_audio_content() {
     let msg = o::Message::User {
         content: o::MessageContent::Array(vec![
             o::ContentPart::Text { text: "Hear this".into() },
@@ -193,7 +193,7 @@ fn test_openai_audio_content_to_gemini() {
 }
 
 #[test]
-fn test_openai_file_content_to_gemini() {
+fn test_openai_to_gemini_file_content() {
     let msg = o::Message::User {
         content: o::MessageContent::Array(vec![o::ContentPart::File { file: o::PartFileData { file_data: Some("base64data".into()), file_id: None, filename: Some("doc.pdf".into()) } }]),
         name: None,
@@ -206,7 +206,7 @@ fn test_openai_file_content_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_openai_n_to_gemini_candidate_count() {
+fn test_openai_to_gemini_candidate_count() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(), messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
         n: Some(3),
@@ -222,7 +222,7 @@ fn test_openai_n_to_gemini_candidate_count() {
 }
 
 #[test]
-fn test_openai_logprobs_to_gemini() {
+fn test_openai_to_gemini_logprobs() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(), messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
         logprobs: Some(true), top_logprobs: Some(5),
@@ -240,7 +240,7 @@ fn test_openai_logprobs_to_gemini() {
 }
 
 #[test]
-fn test_openai_penalty_to_gemini() {
+fn test_openai_to_gemini_penalty() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(), messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
         presence_penalty: Some(0.5), frequency_penalty: Some(0.3),
@@ -258,7 +258,7 @@ fn test_openai_penalty_to_gemini() {
 }
 
 #[test]
-fn test_openai_stop_to_gemini() {
+fn test_openai_to_gemini_stop() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(), messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
         stop: Some(o::Stop::String("END".into())),
@@ -271,4 +271,26 @@ fn test_openai_stop_to_gemini() {
         user: None, seed: None, function_call: None, functions: None, web_search_options: None,
     };
     assert!(g::ChatRequest::from(&openai_req).generation_config.unwrap().stop_sequences.is_some());
+}
+
+#[test]
+fn test_openai_to_gemini_model_info() {
+    let o_m = o::ModelInfo { id: "gpt-4o".into(), created: 1, object: "model".into(), owned_by: "openai".into() };
+    let g_m = g::ModelInfo::from(&o_m);
+    assert_eq!(g_m.name, "models/gpt-4o");
+    assert_eq!(g_m.display_name, "gpt-4o");
+    assert!(!g_m.supported_generation_methods.is_empty());
+}
+
+#[test]
+fn test_openai_to_gemini_model_list() {
+    let o_resp = o::ModelList { object: "list".into(), data: vec![
+        o::ModelInfo { id: "g1".into(), created: 1, object: "model".into(), owned_by: "o".into() },
+        o::ModelInfo { id: "g2".into(), created: 2, object: "model".into(), owned_by: "o".into() },
+    ]};
+    let g_resp = g::ModelList::from(&o_resp);
+    assert_eq!(g_resp.models.len(), 2);
+    assert_eq!(g_resp.models[0].name, "models/g1");
+    assert_eq!(g_resp.models[1].name, "models/g2");
+    assert!(g_resp.next_page_token.is_none());
 }

@@ -98,7 +98,7 @@ fn test_gemini_to_openai_stream() {
 // =============================================================================
 
 #[test]
-fn test_gemini_inline_data_to_openai_image() {
+fn test_gemini_to_openai_inline_data_image() {
     let content = g::Content {
         role: Some(g::Role::User),
         parts: vec![
@@ -117,7 +117,7 @@ fn test_gemini_inline_data_to_openai_image() {
 }
 
 #[test]
-fn test_gemini_function_response_to_openai() {
+fn test_gemini_to_openai_function_response() {
     let content = g::Content {
         role: Some(g::Role::User),
         parts: vec![g::Part::FunctionResponse(g::FunctionResponse { name: "get_weather".into(), response: serde_json::json!({"temperature": 25}) })],
@@ -127,7 +127,7 @@ fn test_gemini_function_response_to_openai() {
 }
 
 #[test]
-fn test_gemini_stream_with_function_call_to_openai() {
+fn test_gemini_to_openai_stream_with_function_call() {
     let chunk = g::ChatResponse {
         candidates: vec![g::Candidate {
             content: g::Content {
@@ -146,7 +146,7 @@ fn test_gemini_stream_with_function_call_to_openai() {
 }
 
 #[test]
-fn test_gemini_response_with_function_call_to_openai() {
+fn test_gemini_to_openai_response_with_function_call() {
     let resp = g::ChatResponse {
         candidates: vec![g::Candidate {
             content: g::Content { role: Some(g::Role::Model), parts: vec![
@@ -168,7 +168,7 @@ fn test_gemini_response_with_function_call_to_openai() {
 }
 
 #[test]
-fn test_gemini_empty_candidates_response_to_openai() {
+fn test_gemini_to_openai_empty_candidates_response() {
     let resp = g::ChatResponse {
         candidates: vec![],
         prompt_feedback: Some(g::PromptFeedback { block_reason: Some(g::BlockReason::Safety), safety_ratings: None }),
@@ -179,7 +179,7 @@ fn test_gemini_empty_candidates_response_to_openai() {
 }
 
 #[test]
-fn test_empty_contents_to_openai() {
+fn test_gemini_to_openai_empty_contents() {
     let gemini_req = g::ChatRequest {
         contents: vec![], system_instruction: None, tools: None, tool_config: None,
         generation_config: None, safety_settings: None, cached_content: None,
@@ -192,7 +192,7 @@ fn test_empty_contents_to_openai() {
 // =============================================================================
 
 #[test]
-fn test_role_conversion_gemini_to_openai() {
+fn test_gemini_to_openai_role_conversion() {
     assert_eq!(serde_json::to_string(&o::Role::from(g::Role::User)).unwrap(), "\"user\"");
     assert_eq!(serde_json::to_string(&o::Role::from(g::Role::Model)).unwrap(), "\"assistant\"");
 
@@ -206,7 +206,7 @@ fn test_role_conversion_gemini_to_openai() {
 // =============================================================================
 
 #[test]
-fn test_gemini_candidate_count_to_openai() {
+fn test_gemini_to_openai_candidate_count() {
     let gemini_req = g::ChatRequest {
         contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
         system_instruction: None, tools: None, tool_config: None,
@@ -221,7 +221,7 @@ fn test_gemini_candidate_count_to_openai() {
 }
 
 #[test]
-fn test_gemini_stop_sequences_to_openai() {
+fn test_gemini_to_openai_stop_sequences() {
     let gemini_req = g::ChatRequest {
         contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
         system_instruction: None, tools: None, tool_config: None,
@@ -239,4 +239,25 @@ fn test_gemini_stop_sequences_to_openai() {
         Some(o::Stop::String(s)) => assert!(!s.is_empty()),
         None => {} // also acceptable
     }
+}
+
+#[test]
+fn test_gemini_to_openai_model_info() {
+    let g_m = g::ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 100, output_token_limit: 50, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None };
+    let o_m = o::ModelInfo::from(&g_m);
+    assert_eq!(o_m.id, "g1");
+    assert_eq!(o_m.owned_by, "google");
+}
+
+#[test]
+fn test_gemini_to_openai_model_list() {
+    let g_resp = g::ModelList { models: vec![g::ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 1, output_token_limit: 1, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None }], next_page_token: None };
+    let o_resp = o::ModelList::from(&g_resp);
+    assert_eq!(o_resp.data[0].id, "g1");
+}
+
+#[test]
+fn test_gemini_to_openai_model_name_no_prefix() {
+    let g_m = g::ModelInfo { name: "gemini-pro".into(), version: "1".into(), display_name: "GP".into(), description: "d".into(), input_token_limit: 1, output_token_limit: 1, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None };
+    assert_eq!(o::ModelInfo::from(&g_m).id, "gemini-pro");
 }

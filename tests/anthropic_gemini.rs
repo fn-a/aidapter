@@ -46,7 +46,7 @@ fn test_anthropic_to_gemini_tools() {
 }
 
 #[test]
-fn test_anthropic_tool_use_to_gemini() {
+fn test_anthropic_to_gemini_tool_use() {
     let msg = a::Message {
         role: a::Role::Assistant,
         content: a::Content::Parts(vec![
@@ -59,7 +59,7 @@ fn test_anthropic_tool_use_to_gemini() {
 }
 
 #[test]
-fn test_anthropic_tool_result_to_gemini() {
+fn test_anthropic_to_gemini_tool_result() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![a::ContentPart::ToolResult { tool_use_id: "toolu_abc".into(), content: "25°C".into(), is_error: Some(false) }]),
@@ -69,7 +69,7 @@ fn test_anthropic_tool_result_to_gemini() {
 }
 
 #[test]
-fn test_anthropic_image_to_gemini() {
+fn test_anthropic_to_gemini_image() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![
@@ -120,7 +120,7 @@ fn test_anthropic_to_gemini_stream_message_stop() {
 }
 
 #[test]
-fn test_anthropic_stream_content_block_start_to_gemini() {
+fn test_anthropic_to_gemini_stream_content_block_start() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::ContentBlockStart { index: 0, content_block: a::ContentPart::Text { text: "Hello".into() } },
@@ -130,7 +130,7 @@ fn test_anthropic_stream_content_block_start_to_gemini() {
 }
 
 #[test]
-fn test_anthropic_stream_partial_json_to_gemini() {
+fn test_anthropic_to_gemini_stream_partial_json() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::ContentBlockDelta { index: 0, delta: a::ContentDelta::PartialJson { partial_json: r#"{"location":"Beijing"}"#.into() } },
@@ -139,7 +139,7 @@ fn test_anthropic_stream_partial_json_to_gemini() {
 }
 
 #[test]
-fn test_anthropic_stream_error_to_gemini() {
+fn test_anthropic_to_gemini_stream_error() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::Error { error_type: "overloaded_error".into(), error: a::StreamError { message: Some("Overloaded".into()), code: Some("overloaded".into()) } },
@@ -152,7 +152,7 @@ fn test_anthropic_stream_error_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_anthropic_thinking_to_gemini() {
+fn test_anthropic_to_gemini_thinking() {
     let msg = a::Message {
         role: a::Role::Assistant,
         content: a::Content::Parts(vec![
@@ -165,7 +165,7 @@ fn test_anthropic_thinking_to_gemini() {
 }
 
 #[test]
-fn test_anthropic_document_to_gemini() {
+fn test_anthropic_to_gemini_document() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![
@@ -178,7 +178,7 @@ fn test_anthropic_document_to_gemini() {
 }
 
 #[test]
-fn test_multiple_tool_results_anthropic_to_gemini() {
+fn test_anthropic_to_gemini_multiple_tool_results() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![
@@ -192,7 +192,7 @@ fn test_multiple_tool_results_anthropic_to_gemini() {
 }
 
 #[test]
-fn test_empty_messages_to_gemini() {
+fn test_anthropic_to_gemini_empty_messages() {
     let anthropic_req = a::ChatRequest {
         model: "claude-sonnet-4".into(), messages: vec![],
         max_tokens: 1024, system: None, temperature: None, top_p: None, top_k: None,
@@ -206,7 +206,7 @@ fn test_empty_messages_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_request_params_consistency() {
+fn test_anthropic_to_gemini_request_params_consistency() {
     let anthropic_req = a::ChatRequest {
         model: "claude-sonnet-4".into(),
         messages: vec![
@@ -229,7 +229,7 @@ fn test_request_params_consistency() {
 }
 
 #[test]
-fn test_anthropic_stop_sequences_to_gemini() {
+fn test_anthropic_to_gemini_stop_sequences() {
     let anthropic_req = a::ChatRequest {
         model: "claude-sonnet-4".into(),
         messages: vec![a::Message { role: a::Role::User, content: a::Content::Text("Hi".into()) }],
@@ -242,7 +242,7 @@ fn test_anthropic_stop_sequences_to_gemini() {
 }
 
 #[test]
-fn test_parameter_null_propagation_anthropic_to_gemini() {
+fn test_anthropic_to_gemini_parameter_null_propagation() {
     let anthropic_req = a::ChatRequest {
         model: "claude-sonnet-4".into(),
         messages: vec![a::Message { role: a::Role::User, content: a::Content::Text("Hi".into()) }],
@@ -259,7 +259,7 @@ fn test_parameter_null_propagation_anthropic_to_gemini() {
 // =============================================================================
 
 #[test]
-fn test_role_conversion_anthropic_to_gemini() {
+fn test_anthropic_to_gemini_role_conversion() {
     use aidapter::anthropic::types::Role as ARole;
 
     let content_system = g::Content::from(&a::Message { role: ARole::System, content: a::Content::Text("s".into()) });
@@ -273,4 +273,24 @@ fn test_role_conversion_anthropic_to_gemini() {
 
     let content_tool = g::Content::from(&a::Message { role: ARole::Tool, content: a::Content::Text("t".into()) });
     assert_eq!(content_tool.role, Some(g::Role::User));
+}
+
+#[test]
+fn test_anthropic_to_gemini_model_info() {
+    let a_m = a::ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025".into(), capabilities: None };
+    let g_m = g::ModelInfo::from(&a_m);
+    assert_eq!(g_m.name, "models/c1");
+    assert_eq!(g_m.display_name, "C1");
+}
+
+#[test]
+fn test_anthropic_to_gemini_model_list() {
+    let a_resp = a::ModelList { data: vec![
+        a::ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025".into(), capabilities: None },
+        a::ModelInfo { id: "c2".into(), model_type: "model".into(), display_name: "C2".into(), created_at: "2026".into(), capabilities: None },
+    ], has_more: true, first_id: Some("c1".into()), last_id: Some("c2".into()) };
+    let g_resp = g::ModelList::from(&a_resp);
+    assert_eq!(g_resp.models.len(), 2);
+    assert_eq!(g_resp.models[0].name, "models/c1");
+    assert!(g_resp.next_page_token.is_none());
 }

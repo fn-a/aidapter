@@ -3,13 +3,13 @@
 use crate::gemini::prefix::{
     GeminiChatRequest, GeminiChatResponse, GeminiPart, GeminiRole, GeminiContent,
     GeminiToolConfig, GeminiFunctionDeclaration, GeminiFunctionCallingMode,
-    GeminiStreamChunk,
+    GeminiStreamChunk, GeminiModelInfo, GeminiModelList,
 };
 
 use super::types::{
     ChatRequest, ChatResponse, Message, Content, Role, ContentPart, Usage,
-    StreamEvent, StreamChunk, ContentDelta, MessageDelta,
-    Tool, ToolChoice,
+    StreamEvent, StreamChunk, ContentDelta, MessageDelta, Tool, ToolChoice,
+    MediaType, Source, SourceType, ModelInfo, ModelList,
 };
 
 // =============================================================================
@@ -141,18 +141,18 @@ impl From<&GeminiContent> for Message {
                 GeminiPart::InlineData(blob) => {
                     // 将内联数据转换为图像
                     let media_type = match blob.mime_type.as_str() {
-                        "image/jpeg" => super::types::MediaType::JPEG,
-                        "image/png" => super::types::MediaType::PNG,
-                        "image/gif" => super::types::MediaType::GIF,
-                        "image/webp" => super::types::MediaType::WEBP,
-                        "application/pdf" => super::types::MediaType::PDF,
-                        _ => super::types::MediaType::JPEG, // 默认为JPEG
+                        "image/jpeg" => MediaType::JPEG,
+                        "image/png" => MediaType::PNG,
+                        "image/gif" => MediaType::GIF,
+                        "image/webp" => MediaType::WEBP,
+                        "application/pdf" => MediaType::PDF,
+                        _ => MediaType::JPEG, // 默认为JPEG
                     };
                     content_parts.push(ContentPart::Image {
-                        source: super::types::Source {
+                        source: Source {
                             data: blob.data.clone(),
                             media_type,
-                            r#type: super::types::SourceType::BASE64,
+                            r#type: SourceType::BASE64,
                         },
                     });
                 }
@@ -425,5 +425,33 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
         }
 
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: Gemini → Anthropic
+// =============================================================================
+
+impl From<&GeminiModelInfo> for ModelInfo {
+    fn from(m: &GeminiModelInfo) -> Self {
+        let id = m.name.rsplit('/').next().unwrap_or(&m.name).to_string();
+        ModelInfo {
+            id,
+            model_type: "model".into(),
+            display_name: m.display_name.clone(),
+            created_at: String::new(), // Gemini 无创建时间
+            capabilities: None,
+        }
+    }
+}
+
+impl From<&GeminiModelList> for ModelList {
+    fn from(resp: &GeminiModelList) -> Self {
+        ModelList {
+            data: resp.models.iter().map(|m| ModelInfo::from(m)).collect(),
+            has_more: resp.next_page_token.is_some(),
+            first_id: None,
+            last_id: None,
+        }
     }
 }

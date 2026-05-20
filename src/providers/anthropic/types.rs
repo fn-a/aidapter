@@ -315,3 +315,34 @@ impl From<&StreamChunk> for Vec<u8> {
         }
     }
 }
+
+// =============================================================================
+// 模型列表 / 详情 相关类型
+// API: GET https://api.anthropic.com/v1/models
+//      GET https://api.anthropic.com/v1/models/{model_id}
+// =============================================================================
+
+/// Anthropic 模型信息
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModelInfo {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub model_type: String,
+    pub display_name: String,
+    /// RFC 3339 格式的创建时间
+    pub created_at: String,
+    /// 模型能力，结构复杂，用 Value 兜底
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<serde_json::Value>,
+}
+
+/// Anthropic 模型列表响应（分页）
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModelList {
+    pub data: Vec<ModelInfo>,
+    pub has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_id: Option<String>,
+}

@@ -4,13 +4,14 @@ use crate::anthropic::prefix::{
     AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage, AnthropicSourceType,
     AnthropicContentPart, AnthropicRole, AnthropicTool, AnthropicToolChoice,
     AnthropicStreamEvent, AnthropicStreamChunk, AnthropicContentDelta,
+    AnthropicModelInfo, AnthropicModelList,
 };
 
 use super::types::{
-    ChatRequest, ChatResponse, Usage, Message, Role, Stop,
-    StreamChunk, StreamChoice, StreamDelta, PartImageUrl,
-    Tool, ToolChoice, Function, FunctionName, Choice,
-    MessageContent, ToolCall, FunctionCall, ContentPart,
+    ChatRequest, ChatResponse, Usage, Message, Role, Stop, MessageContent,
+    StreamChunk, StreamChoice, StreamDelta, PartImageUrl, Choice, ContentPart,
+    Tool, ToolChoice, Function, FunctionName, ToolCall, FunctionCall,
+    ModelInfo, ModelList,
 };
 
 impl From<&str> for Role {
@@ -559,5 +560,31 @@ impl From<&AnthropicStreamChunk> for Vec<StreamChunk> {
         }
 
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: Anthropic → OpenAI
+// =============================================================================
+
+impl From<&AnthropicModelInfo> for ModelInfo {
+    fn from(m: &AnthropicModelInfo) -> Self {
+        // Anthropic 用 RFC 3339 字符串存储时间，OpenAI 用 Unix 时间戳
+        // created_at 不可直接转换，使用 0 作为默认值
+        ModelInfo {
+            id: m.id.clone(),
+            created: 0,
+            object: "model".into(),
+            owned_by: "anthropic".into(),
+        }
+    }
+}
+
+impl From<&AnthropicModelList> for ModelList {
+    fn from(resp: &AnthropicModelList) -> Self {
+        ModelList {
+            object: "list".into(),
+            data: resp.data.iter().map(|m| ModelInfo::from(m)).collect(),
+        }
     }
 }

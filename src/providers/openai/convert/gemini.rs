@@ -5,14 +5,14 @@ use chrono::Utc;
 use crate::gemini::prefix::{
     GeminiChatRequest, GeminiChatResponse, GeminiPart, GeminiRole, GeminiContent,
     GeminiToolConfig, GeminiFunctionDeclaration, GeminiFunctionCallingMode,
-    GeminiStreamChunk,
+    GeminiStreamChunk, GeminiModelInfo, GeminiModelList,
 };
 
 use super::types::{
-    ChatRequest, ChatResponse, Usage, Message, Role, Choice,
-    StreamChunk, StreamChoice, StreamDelta,
-    Tool, ToolChoice, Function, FunctionName,
-    MessageContent, ToolCall, FunctionCall, ContentPart,
+    ChatRequest, ChatResponse, Usage, Message, MessageContent, Role, Choice,
+    StreamChunk, StreamChoice, StreamDelta, Tool, ToolChoice, ToolCall, 
+    Function, FunctionName, FunctionCall, ContentPart, PartImageUrl, Stop,
+    ModelInfo, ModelList,
 };
 
 // =============================================================================
@@ -83,9 +83,9 @@ impl From<&GeminiChatRequest> for ChatRequest {
                     config.max_output_tokens,
                     config.stop_sequences.as_ref().map(|s| {
                         if s.len() == 1 {
-                            super::types::Stop::String(s[0].clone())
+                            Stop::String(s[0].clone())
                         } else {
-                            super::types::Stop::Array(s.clone())
+                            Stop::Array(s.clone())
                         }
                     }),
                     config.candidate_count,
@@ -192,7 +192,7 @@ impl From<&GeminiContent> for Message {
                 }
                 GeminiPart::InlineData(blob) => {
                     content_parts.push(ContentPart::ImageUrl {
-                        image_url: super::types::PartImageUrl {
+                        image_url: PartImageUrl {
                             url: format!("data:{};base64,{}", blob.mime_type, blob.data),
                             detail: None,
                         },
@@ -455,5 +455,31 @@ impl From<&GeminiStreamChunk> for Vec<StreamChunk> {
         }
 
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: Gemini → OpenAI
+// =============================================================================
+
+impl From<&GeminiModelInfo> for ModelInfo {
+    fn from(m: &GeminiModelInfo) -> Self {
+        // Gemini name 形如 "models/gemini-2.0-flash"，提取纯 ID
+        let id = m.name.rsplit('/').next().unwrap_or(&m.name).to_string();
+        ModelInfo {
+            id,
+            created: 0,
+            object: "model".into(),
+            owned_by: "google".into(),
+        }
+    }
+}
+
+impl From<&GeminiModelList> for ModelList {
+    fn from(resp: &GeminiModelList) -> Self {
+        ModelList {
+            object: "list".into(),
+            data: resp.models.iter().map(|m| ModelInfo::from(m)).collect(),
+        }
     }
 }

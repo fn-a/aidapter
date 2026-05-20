@@ -1,16 +1,16 @@
 use serde_json::Value;
 
 use crate::openai::prefix::{
-    OpenAIChatRequest, OpenAIChatResponse, OpenAIStreamChunk,
-    OpenAITool, OpenAIToolChoice, OpenAIMessage, OpenAIRole,
-    OpenAIContentPart, OpenAIMessageContent, OpenAIStop,
-    OpenAIFunctionName, OpenAIToolCall,
+    OpenAIChatRequest, OpenAIChatResponse, OpenAIStreamChunk, OpenAITool,
+    OpenAIToolChoice, OpenAIMessage, OpenAIRole, OpenAIStop, OpenAIToolCall,
+    OpenAIContentPart, OpenAIMessageContent, OpenAIFunctionName,
+    OpenAIModelInfo, OpenAIModelList,
 };
 
 use super::types::{
     ChatRequest, ChatResponse,  Role, Message, Content, ContentPart, Usage,
     StreamEvent, StreamChunk, ContentDelta, MessageStart, MessageDelta,
-    Tool, ToolChoice, Source, MediaType, SourceType,
+    Tool, ToolChoice, Source, MediaType, SourceType, ModelInfo, ModelList,
 };
 
 impl From<&str> for Role {
@@ -490,5 +490,36 @@ impl From<&OpenAIStreamChunk> for Vec<StreamChunk> {
         }
 
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: OpenAI → Anthropic
+// =============================================================================
+
+impl From<&OpenAIModelInfo> for ModelInfo {
+    fn from(m: &OpenAIModelInfo) -> Self {
+        // 将 Unix 时间戳转为 RFC 3339 字符串
+        let datetime = chrono::DateTime::from_timestamp(m.created, 0)
+            .map(|dt| dt.to_rfc3339())
+            .unwrap_or_default();
+        ModelInfo {
+            id: m.id.clone(),
+            model_type: "model".into(),
+            display_name: m.id.clone(), // 无 display_name，回退到 id
+            created_at: datetime,
+            capabilities: None,
+        }
+    }
+}
+
+impl From<&OpenAIModelList> for ModelList {
+    fn from(resp: &OpenAIModelList) -> Self {
+        ModelList {
+            data: resp.data.iter().map(|m| ModelInfo::from(m)).collect(),
+            has_more: false,
+            first_id: None,
+            last_id: None,
+        }
     }
 }

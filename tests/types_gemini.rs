@@ -361,3 +361,24 @@ fn test_role_display() {
     assert_eq!(Role::User.to_string(), "user");
     assert_eq!(Role::Model.to_string(), "model");
 }
+
+// =============================================================================
+// ModelInfo/ModelList 类型序列化
+// =============================================================================
+
+#[test]
+fn test_model_info_serialization() {
+    let m = ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 100, output_token_limit: 50, supported_generation_methods: vec!["generateContent".into()], base_model_id: None, temperature: None, top_p: None, top_k: None };
+    let json = serde_json::to_string(&m).expect("serialize");
+    assert!(json.contains("displayName"));
+    assert!(json.contains("inputTokenLimit"));
+    let _back: ModelInfo = serde_json::from_str(&json).expect("deserialize");
+}
+
+#[test]
+fn test_model_list_serialization() {
+    let resp = ModelList { models: vec![ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 1, output_token_limit: 1, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None }], next_page_token: None };
+    let json = serde_json::to_string(&resp).expect("serialize");
+    assert!(json.contains("models/g1"));
+    let _back: ModelList = serde_json::from_str(&json).expect("deserialize");
+}

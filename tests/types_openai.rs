@@ -377,3 +377,25 @@ fn test_enums_serialization() {
     let json = serde_json::to_string(&effort).expect("serialize reasoning_effort");
     assert_eq!(json, "\"medium\"");
 }
+
+// =============================================================================
+// ModelInfo/ModelList 类型序列化
+// =============================================================================
+
+#[test]
+fn test_model_info_serialization() {
+    let m = ModelInfo { id: "gpt-4o".into(), created: 1700000000, object: "model".into(), owned_by: "openai".into() };
+    let json = serde_json::to_string(&m).expect("serialize");
+    assert!(json.contains("gpt-4o"));
+    let _back: ModelInfo = serde_json::from_str(&json).expect("deserialize");
+}
+
+#[test]
+fn test_model_list_serialization() {
+    let resp = ModelList { object: "list".into(), data: vec![
+        ModelInfo { id: "g1".into(), created: 1, object: "model".into(), owned_by: "o".into() },
+    ]};
+    let json = serde_json::to_string(&resp).expect("serialize");
+    assert!(json.contains("\"list\""));
+    let _back: ModelList = serde_json::from_str(&json).expect("deserialize");
+}

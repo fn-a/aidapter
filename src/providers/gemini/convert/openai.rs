@@ -2,14 +2,15 @@
 
 use crate::openai::prefix::{
     OpenAIChatRequest, OpenAIChatResponse, OpenAITool, OpenAIToolChoice, OpenAIMessage,
-    OpenAIMessageContent, OpenAIStop, OpenAIFunctionName, OpenAIContentPart,
-    OpenAIToolCall, OpenAIStreamChunk,
+    OpenAIMessageContent, OpenAIStop, OpenAIFunctionName, OpenAIContentPart, OpenAIToolCall, 
+    OpenAIStreamChunk, OpenAIInputAudioFormat, OpenAIModelInfo, OpenAIModelList,
 };
 
 use super::types::{
-    ChatRequest, ChatResponse, Content, Part, Role, Candidate, UsageMetadata,
-    Tool, ToolConfig, FunctionDeclaration, FunctionCallingMode,
-    GenerationConfig, FunctionCall, FinishReason, StreamChunk,
+    ChatRequest, ChatResponse, Content, Part, Role, Candidate, UsageMetadata, Schema,
+    FunctionDeclaration, FunctionCallingMode, FunctionCallingConfig, GenerationConfig,
+    Tool, ToolConfig, FunctionCall, FinishReason, StreamChunk, FunctionResponse, Blob,
+    FileData, ModelInfo, ModelList,
 };
 
 // =============================================================================
@@ -123,17 +124,17 @@ impl From<&OpenAIMessage> for Content {
                             }
                             OpenAIContentPart::ImageUrl { image_url } => {
                                 // Convert image URL to Gemini format
-                                parts.push(Part::InlineData(super::types::Blob {
+                                parts.push(Part::InlineData(Blob {
                                     mime_type: "image/jpeg".to_string(),
                                     data: image_url.url.clone(),
                                 }));
                             }
                             OpenAIContentPart::InputAudio { input_audio } => {
-                                parts.push(Part::InlineData(super::types::Blob {
+                                parts.push(Part::InlineData(Blob {
                                     mime_type: format!("audio/{}", 
                                         match input_audio.format {
-                                            crate::openai::types::InputAudioFormat::Wav => "wav",
-                                            crate::openai::types::InputAudioFormat::Mp3 => "mp3",
+                                            OpenAIInputAudioFormat::Wav => "wav",
+                                            OpenAIInputAudioFormat::Mp3 => "mp3",
                                         }
                                     ),
                                     data: input_audio.data.clone(),
@@ -141,12 +142,12 @@ impl From<&OpenAIMessage> for Content {
                             }
                             OpenAIContentPart::File { file } => {
                                 if let Some(data) = &file.file_data {
-                                    parts.push(Part::InlineData(super::types::Blob {
+                                    parts.push(Part::InlineData(Blob {
                                         mime_type: "application/octet-stream".to_string(),
                                         data: data.clone(),
                                     }));
                                 } else if let Some(file_id) = &file.file_id {
-                                    parts.push(Part::FileData(super::types::FileData {
+                                    parts.push(Part::FileData(FileData {
                                         mime_type: None,
                                         file_uri: file_id.clone(),
                                     }));
@@ -202,14 +203,14 @@ impl From<&OpenAIMessage> for Content {
                 _ => "".to_string(),
             };
             
-            parts.push(Part::FunctionResponse(super::types::FunctionResponse {
+            parts.push(Part::FunctionResponse(FunctionResponse {
                 name: tool_call_id.clone(),
                 response: serde_json::json!({ "result": response_text }),
             }));
         }
         OpenAIMessage::Function { content, name } => {
             let response_text = content.as_deref().unwrap_or("");
-            parts.push(Part::FunctionResponse(super::types::FunctionResponse {
+            parts.push(Part::FunctionResponse(FunctionResponse {
                 name: name.clone(),
                 response: serde_json::json!({ "result": response_text }),
             }));
@@ -225,7 +226,7 @@ impl From<&OpenAITool> for FunctionDeclaration {
         FunctionDeclaration {
             name: tool.function.name.clone(),
             description: tool.function.description.clone(),
-            parameters: Some(super::types::Schema::from(&tool.function.parameters)),
+            parameters: Some(Schema::from(&tool.function.parameters)),
         }
     }
 }
@@ -259,7 +260,7 @@ impl From<&OpenAIToolChoice> for ToolConfig {
     };
 
         ToolConfig {
-            function_calling_config: Some(super::types::FunctionCallingConfig {
+            function_calling_config: Some(FunctionCallingConfig {
                 mode: Some(mode),
                 allowed_function_names,
             }),
@@ -456,5 +457,36 @@ impl From<&OpenAIStreamChunk> for Vec<StreamChunk> {
         }
 
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: OpenAI → Gemini
+// =============================================================================
+
+impl From<&OpenAIModelInfo> for ModelInfo {
+    fn from(m: &OpenAIModelInfo) -> Self {
+        ModelInfo {
+            name: format!("models/{}", m.id),
+            version: String::new(),
+            display_name: m.id.clone(),
+            description: String::new(),
+            input_token_limit: 0,
+            output_token_limit: 0,
+            supported_generation_methods: vec!["generateContent".into()],
+            base_model_id: None,
+            temperature: None,
+            top_p: None,
+            top_k: None,
+        }
+    }
+}
+
+impl From<&OpenAIModelList> for ModelList {
+    fn from(resp: &OpenAIModelList) -> Self {
+        ModelList {
+            models: resp.data.iter().map(|m| ModelInfo::from(m)).collect(),
+            next_page_token: None,
+        }
     }
 }

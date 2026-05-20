@@ -62,7 +62,7 @@ fn test_gemini_to_anthropic_tools() {
 }
 
 #[test]
-fn test_gemini_func_call_to_anthropic() {
+fn test_gemini_to_anthropic_func_call() {
     let content = g::Content {
         role: Some(g::Role::Model),
         parts: vec![
@@ -79,7 +79,7 @@ fn test_gemini_func_call_to_anthropic() {
 }
 
 #[test]
-fn test_gemini_image_to_anthropic() {
+fn test_gemini_to_anthropic_image() {
     let content = g::Content {
         role: Some(g::Role::User),
         parts: vec![
@@ -126,7 +126,7 @@ fn test_gemini_to_anthropic_stream() {
 }
 
 #[test]
-fn test_gemini_stream_with_function_call_to_anthropic() {
+fn test_gemini_to_anthropic_stream_with_function_call() {
     let chunk = g::ChatResponse {
         candidates: vec![g::Candidate {
             content: g::Content { role: Some(g::Role::Model), parts: vec![
@@ -144,7 +144,7 @@ fn test_gemini_stream_with_function_call_to_anthropic() {
 }
 
 #[test]
-fn test_gemini_multi_candidate_response_to_anthropic() {
+fn test_gemini_to_anthropic_multi_candidate_response() {
     let resp = g::ChatResponse {
         candidates: vec![
             g::Candidate { content: g::Content { role: Some(g::Role::Model), parts: vec![g::Part::Text("Answer A".into())] }, finish_reason: Some(g::FinishReason::Stop), safety_ratings: None, citation_metadata: None, token_count: None, grounding_attributions: None, index: Some(0) },
@@ -162,7 +162,7 @@ fn test_gemini_multi_candidate_response_to_anthropic() {
 // =============================================================================
 
 #[test]
-fn test_gemini_executable_code_to_anthropic() {
+fn test_gemini_to_anthropic_executable_code() {
     let content = g::Content {
         role: Some(g::Role::Model),
         parts: vec![g::Part::Text("Here's the code:".into()), g::Part::ExecutableCode(g::ExecutableCode { language: g::CodeLanguage::Python, code: "print('hello')".into() })],
@@ -172,7 +172,7 @@ fn test_gemini_executable_code_to_anthropic() {
 }
 
 #[test]
-fn test_gemini_code_execution_result_to_anthropic() {
+fn test_gemini_to_anthropic_code_execution_result() {
     let content = g::Content {
         role: Some(g::Role::Model),
         parts: vec![g::Part::CodeExecutionResult(g::CodeExecutionResult { outcome: g::CodeExecutionOutcome::OutcomeOk, output: Some("hello world\n".into()) })],
@@ -185,7 +185,7 @@ fn test_gemini_code_execution_result_to_anthropic() {
 // =============================================================================
 
 #[test]
-fn test_gemini_penalty_to_anthropic() {
+fn test_gemini_to_anthropic_penalty() {
     let gemini_req = g::ChatRequest {
         contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
         system_instruction: None, tools: None, tool_config: None,
@@ -201,7 +201,7 @@ fn test_gemini_penalty_to_anthropic() {
 }
 
 #[test]
-fn test_gemini_stop_sequences_to_anthropic() {
+fn test_gemini_to_anthropic_stop_sequences() {
     let gemini_req = g::ChatRequest {
         contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
         system_instruction: None, tools: None, tool_config: None,
@@ -217,7 +217,7 @@ fn test_gemini_stop_sequences_to_anthropic() {
 }
 
 #[test]
-fn test_empty_contents_to_anthropic() {
+fn test_gemini_to_anthropic_empty_contents() {
     let gemini_req = g::ChatRequest {
         contents: vec![], system_instruction: None, tools: None, tool_config: None,
         generation_config: None, safety_settings: None, cached_content: None,
@@ -226,7 +226,7 @@ fn test_empty_contents_to_anthropic() {
 }
 
 #[test]
-fn test_parameter_null_propagation_gemini_to_anthropic() {
+fn test_gemini_to_anthropic_parameter_null_propagation() {
     let gemini_req = g::ChatRequest {
         contents: vec![g::Content { role: Some(g::Role::User), parts: vec![g::Part::Text("Hi".into())] }],
         system_instruction: None, tools: None, tool_config: None, generation_config: None,
@@ -235,4 +235,32 @@ fn test_parameter_null_propagation_gemini_to_anthropic() {
     let a_req = a::ChatRequest::from(&gemini_req);
     assert_eq!(a_req.temperature, None);
     assert_eq!(a_req.top_p, None);
+}
+
+#[test]
+fn test_gemini_to_anthropic_model_info() {
+    let g_m = g::ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 100, output_token_limit: 50, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None };
+    let a_m = a::ModelInfo::from(&g_m);
+    assert_eq!(a_m.id, "g1");
+    assert_eq!(a_m.display_name, "G1");
+    assert_eq!(a_m.model_type, "model");
+}
+
+#[test]
+fn test_gemini_to_anthropic_model_list() {
+    let g_resp = g::ModelList { models: vec![
+        g::ModelInfo { name: "models/g1".into(), version: "1".into(), display_name: "G1".into(), description: "d".into(), input_token_limit: 100, output_token_limit: 50, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None },
+        g::ModelInfo { name: "models/g2".into(), version: "2".into(), display_name: "G2".into(), description: "e".into(), input_token_limit: 200, output_token_limit: 100, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None },
+    ], next_page_token: Some("tok".into()) };
+    let a_resp = a::ModelList::from(&g_resp);
+    assert_eq!(a_resp.data.len(), 2);
+    assert_eq!(a_resp.data[0].id, "g1");
+    assert!(a_resp.has_more);
+    assert!(a_resp.first_id.is_none());
+}
+
+#[test]
+fn test_gemini_to_anthropic_model_name_no_prefix() {
+    let g_m = g::ModelInfo { name: "gemini-pro".into(), version: "1".into(), display_name: "GP".into(), description: "d".into(), input_token_limit: 1, output_token_limit: 1, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None };
+    assert_eq!(a::ModelInfo::from(&g_m).id, "gemini-pro");
 }

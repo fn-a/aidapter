@@ -4,12 +4,14 @@ use crate::anthropic::prefix::{
     AnthropicChatRequest, AnthropicChatResponse, AnthropicMessage,
     AnthropicContentPart, AnthropicRole, AnthropicTool, AnthropicToolChoice,
     AnthropicStreamChunk, AnthropicStreamEvent, AnthropicContentDelta,
+    AnthropicModelInfo, AnthropicModelList,
 };
 
 use super::types::{
-    ChatRequest, ChatResponse, Content, Part, Role, Candidate, UsageMetadata,
-    Tool, ToolConfig, FunctionDeclaration, FunctionCallingMode,
-    GenerationConfig, FunctionCall, FinishReason, StreamChunk,
+    ChatRequest, ChatResponse, Content, Part, Role, Schema, Candidate, UsageMetadata,
+    Tool, ToolConfig, FunctionDeclaration, FunctionCallingMode, FunctionCallingConfig,
+    GenerationConfig, FunctionCall, FinishReason, StreamChunk, FunctionResponse, Blob,
+    ModelInfo, ModelList,
 };
 
 // =============================================================================
@@ -54,7 +56,7 @@ impl From<&AnthropicChatRequest> for ChatRequest {
             };
 
             ToolConfig {
-                function_calling_config: Some(super::types::FunctionCallingConfig {
+                function_calling_config: Some(FunctionCallingConfig {
                     mode: Some(mode),
                     allowed_function_names,
                 }),
@@ -94,7 +96,7 @@ impl From<&AnthropicTool> for FunctionDeclaration {
         FunctionDeclaration {
             name: tool.name.clone(),
             description: tool.description.clone(),
-            parameters: Some(super::types::Schema::from(&tool.input_schema)),
+            parameters: Some(Schema::from(&tool.input_schema)),
         }
     }
 }
@@ -117,13 +119,13 @@ impl From<&AnthropicMessage> for Content {
                     parts.push(Part::Text(text.clone()));
                 }
                 AnthropicContentPart::Image { source } => {
-                    parts.push(Part::InlineData(super::types::Blob {
+                    parts.push(Part::InlineData(Blob {
                         mime_type: source.media_type.to_string(),
                         data: source.data.clone(),
                     }));
                 }
                 AnthropicContentPart::Document { source } => {
-                    parts.push(Part::InlineData(super::types::Blob {
+                    parts.push(Part::InlineData(Blob {
                         mime_type: source.media_type.to_string(),
                         data: source.data.clone(),
                     }));
@@ -135,7 +137,7 @@ impl From<&AnthropicMessage> for Content {
                     }));
                 }
                 AnthropicContentPart::ToolResult { tool_use_id, content, .. } => {
-                    parts.push(Part::FunctionResponse(super::types::FunctionResponse {
+                    parts.push(Part::FunctionResponse(FunctionResponse {
                         name: tool_use_id.clone(),
                         response: serde_json::json!({ "result": content }),
                     }));
@@ -332,5 +334,36 @@ impl From<&AnthropicStreamChunk> for Vec<StreamChunk> {
 
         // 如果没有任何chunks，返回空vec
         chunks
+    }
+}
+
+// =============================================================================
+// 模型列表/详情转换: Anthropic → Gemini
+// =============================================================================
+
+impl From<&AnthropicModelInfo> for ModelInfo {
+    fn from(m: &AnthropicModelInfo) -> Self {
+        ModelInfo {
+            name: format!("models/{}", m.id),
+            version: String::new(),
+            display_name: m.display_name.clone(),
+            description: String::new(),
+            input_token_limit: 0,
+            output_token_limit: 0,
+            supported_generation_methods: vec!["generateContent".into()],
+            base_model_id: None,
+            temperature: None,
+            top_p: None,
+            top_k: None,
+        }
+    }
+}
+
+impl From<&AnthropicModelList> for ModelList {
+    fn from(resp: &AnthropicModelList) -> Self {
+        ModelList {
+            models: resp.data.iter().map(|m| ModelInfo::from(m)).collect(),
+            next_page_token: None,
+        }
     }
 }

@@ -310,3 +310,24 @@ fn test_media_type_display() {
     assert_eq!(MediaType::WEBP.to_string(), "image/webp");
     assert_eq!(MediaType::PDF.to_string(), "application/pdf");
 }
+
+// =============================================================================
+// ModelInfo/ModelList 类型序列化
+// =============================================================================
+
+#[test]
+fn test_model_info_serialization() {
+    let m = ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025-01-01T00:00:00Z".into(), capabilities: None };
+    let json = serde_json::to_string(&m).expect("serialize");
+    assert!(json.contains("c1"));
+    assert!(json.contains("\"type\":\"model\""));
+    let _back: ModelInfo = serde_json::from_str(&json).expect("deserialize");
+}
+
+#[test]
+fn test_model_list_serialization() {
+    let resp = ModelList { data: vec![ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025-01-01T00:00:00Z".into(), capabilities: None }], has_more: false, first_id: None, last_id: None };
+    let json = serde_json::to_string(&resp).expect("serialize");
+    assert!(json.contains("has_more"));
+    let _back: ModelList = serde_json::from_str(&json).expect("deserialize");
+}

@@ -16,3 +16,5 @@ pub use super::types::ContentDelta as AnthropicContentDelta;
 pub use super::types::MessageDelta as AnthropicMessageDelta;
 pub use super::types::MessageStart as AnthropicMessageStart;
 pub use super::types::StreamError as AnthropicStreamError;
+pub use super::types::ModelInfo as AnthropicModelInfo;
+pub use super::types::ModelList as AnthropicModelList;

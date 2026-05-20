@@ -56,7 +56,7 @@ fn test_openai_to_anthropic_tools() {
 }
 
 #[test]
-fn test_tool_choice_openai_to_anthropic() {
+fn test_openai_to_anthropic_tool_choice() {
     use aidapter::anthropic::prefix::AnthropicToolChoice;
     for (oc, expected) in vec![
         (o::ToolChoice::String("auto".into()), "Auto"),
@@ -69,7 +69,7 @@ fn test_tool_choice_openai_to_anthropic() {
 }
 
 #[test]
-fn test_openai_tool_call_to_anthropic() {
+fn test_openai_to_anthropic_tool_call() {
     let msg = o::Message::Assistant {
         content: Some(o::MessageContent::String("Checking.".into())),
         tool_calls: Some(vec![o::ToolCall::Function {
@@ -86,7 +86,7 @@ fn test_openai_tool_call_to_anthropic() {
 }
 
 #[test]
-fn test_openai_tool_response_to_anthropic() {
+fn test_openai_to_anthropic_tool_response() {
     let msg = o::Message::Tool { content: o::MessageContent::String("25°C".into()), tool_call_id: "call_123".into() };
     let a_msg = a::Message::from(&msg);
     assert_eq!(a_msg.role, a::Role::Tool);
@@ -97,7 +97,7 @@ fn test_openai_tool_response_to_anthropic() {
 }
 
 #[test]
-fn test_openai_image_to_anthropic() {
+fn test_openai_to_anthropic_image() {
     let msg = o::Message::User {
         content: o::MessageContent::Array(vec![
             o::ContentPart::Text { text: "What's this?".into() },
@@ -132,7 +132,7 @@ fn test_openai_to_anthropic_response() {
 // =============================================================================
 
 #[test]
-fn test_openai_stream_to_anthropic_text_delta() {
+fn test_openai_to_anthropic_stream_text_delta() {
     let chunk = o::StreamChunk {
         id: "chatcmpl-123".into(), object: "chat.completion.chunk".into(), created: 1700000000, model: "gpt-4o".into(),
         choices: vec![o::StreamChoice {
@@ -148,7 +148,7 @@ fn test_openai_stream_to_anthropic_text_delta() {
 // =============================================================================
 
 #[test]
-fn test_openai_developer_to_anthropic() {
+fn test_openai_to_anthropic_developer() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(),
         messages: vec![
@@ -167,7 +167,8 @@ fn test_openai_developer_to_anthropic() {
 }
 
 #[test]
-fn test_openai_deprecated_max_tokens_fallback() {
+fn test_openai_to_anthropic_max_tokens_fallback() {
+    // deprecated
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(),
         messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
@@ -184,7 +185,8 @@ fn test_openai_deprecated_max_tokens_fallback() {
 }
 
 #[test]
-fn test_openai_deprecated_function_to_anthropic() {
+fn test_openai_to_anthropic_function() {
+    // deprecated
     let msg = o::Message::Function { content: Some("result".into()), name: "my_func".into() };
     assert_eq!(a::Message::from(&msg).role, a::Role::Assistant);
 }
@@ -194,7 +196,7 @@ fn test_openai_deprecated_function_to_anthropic() {
 // =============================================================================
 
 #[test]
-fn test_openai_assistant_refusal_to_anthropic() {
+fn test_openai_to_anthropic_assistant_refusal() {
     let msg = o::Message::Assistant {
         content: None, tool_calls: None, audio: None, function_call: None, name: None,
         refusal: Some("I cannot answer that.".into()),
@@ -203,7 +205,7 @@ fn test_openai_assistant_refusal_to_anthropic() {
 }
 
 #[test]
-fn test_openai_response_format_to_anthropic() {
+fn test_openai_to_anthropic_response_format() {
     let openai_req = o::ChatRequest {
         model: "gpt-4o".into(),
         messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
@@ -220,7 +222,7 @@ fn test_openai_response_format_to_anthropic() {
 }
 
 #[test]
-fn test_openai_stream_with_tool_calls_to_anthropic() {
+fn test_openai_to_anthropic_stream_with_tool_calls() {
     let chunk = o::StreamChunk {
         id: "chatcmpl-123".into(), object: "chat.completion.chunk".into(), created: 1700000000, model: "gpt-4o".into(),
         choices: vec![o::StreamChoice {
@@ -240,7 +242,7 @@ fn test_openai_stream_with_tool_calls_to_anthropic() {
 }
 
 #[test]
-fn test_openai_response_with_tool_calls_to_anthropic() {
+fn test_openai_to_anthropic_response_with_tool_calls() {
     let resp = o::ChatResponse {
         id: "chatcmpl-789".into(), model: "gpt-4o".into(),
         choices: vec![o::Choice {
@@ -267,7 +269,7 @@ fn test_openai_response_with_tool_calls_to_anthropic() {
 // =============================================================================
 
 #[test]
-fn test_parameter_null_propagation() {
+fn test_openai_to_anthropic_parameter_null_propagation() {
     let o_req = o::ChatRequest {
         model: "gpt-4o".into(),
         messages: vec![o::Message::User { content: o::MessageContent::String("Hi".into()), name: None }],
@@ -289,11 +291,28 @@ fn test_parameter_null_propagation() {
 // =============================================================================
 
 #[test]
-fn test_role_conversion_openai_to_anthropic() {
+fn test_openai_to_anthropic_role_conversion() {
     use aidapter::anthropic::prefix::AnthropicRole;
     assert_eq!(serde_json::to_string(&AnthropicRole::from(o::Role::System)).unwrap(), "\"system\"");
     assert_eq!(serde_json::to_string(&AnthropicRole::from(o::Role::User)).unwrap(), "\"user\"");
     assert_eq!(serde_json::to_string(&AnthropicRole::from(o::Role::Assistant)).unwrap(), "\"assistant\"");
     assert_eq!(serde_json::to_string(&AnthropicRole::from(o::Role::Tool)).unwrap(), "\"user\"");
     assert_eq!(serde_json::to_string(&AnthropicRole::from(o::Role::Function)).unwrap(), "\"user\"");
+}
+
+#[test]
+fn test_openai_to_anthropic_model_info() {
+    let o_m = o::ModelInfo { id: "gpt-4o".into(), created: 1700000000, object: "model".into(), owned_by: "openai".into() };
+    let a_m = a::ModelInfo::from(&o_m);
+    assert_eq!(a_m.id, "gpt-4o");
+    assert_eq!(a_m.model_type, "model");
+    assert!(!a_m.created_at.is_empty());
+}
+
+#[test]
+fn test_openai_to_anthropic_model_list() {
+    let o_resp = o::ModelList { object: "list".into(), data: vec![o::ModelInfo { id: "g1".into(), created: 1, object: "model".into(), owned_by: "o".into() }]};
+    let a_resp = a::ModelList::from(&o_resp);
+    assert_eq!(a_resp.data.len(), 1);
+    assert!(!a_resp.has_more);
 }

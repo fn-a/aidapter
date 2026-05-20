@@ -876,3 +876,29 @@ impl From<&StreamChunk> for Vec<u8> {
         ).into_bytes()
     }
 }
+
+// =============================================================================
+// 模型列表 / 详情 相关类型
+// API: GET https://api.openai.com/v1/models
+//      GET https://api.openai.com/v1/models/{model}
+// =============================================================================
+
+/// 单个模型信息
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModelInfo {
+    /// 模型标识符，如 "gpt-4o"
+    pub id: String,
+    /// Unix 时间戳（秒）
+    pub created: i64,
+    /// 始终为 "model"
+    pub object: String,
+    /// 模型所有者组织
+    pub owned_by: String,
+}
+
+/// 模型列表响应
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModelList {
+    pub object: String,
+    pub data: Vec<ModelInfo>,
+}

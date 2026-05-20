@@ -50,7 +50,7 @@ fn test_anthropic_to_openai_tools() {
 }
 
 #[test]
-fn test_tool_choice_anthropic_to_openai() {
+fn test_anthropic_to_openai_tool_choice() {
     use aidapter::openai::prefix::OpenAIToolChoice;
     use aidapter::anthropic::prefix::AnthropicToolChoice;
     for (ac, expected) in vec![
@@ -64,7 +64,7 @@ fn test_tool_choice_anthropic_to_openai() {
 }
 
 #[test]
-fn test_anthropic_tool_use_to_openai() {
+fn test_anthropic_to_openai_tool_use() {
     let msg = a::Message {
         role: a::Role::Assistant,
         content: a::Content::Parts(vec![
@@ -93,7 +93,7 @@ fn test_anthropic_tool_use_to_openai() {
 }
 
 #[test]
-fn test_anthropic_image_to_openai() {
+fn test_anthropic_to_openai_image() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![
@@ -146,7 +146,7 @@ fn test_anthropic_to_openai_response() {
 // =============================================================================
 
 #[test]
-fn test_anthropic_stream_to_openai_text_delta() {
+fn test_anthropic_to_openai_stream_text_delta() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::ContentBlockDelta {
@@ -160,7 +160,7 @@ fn test_anthropic_stream_to_openai_text_delta() {
 }
 
 #[test]
-fn test_anthropic_stream_to_openai_message_stop() {
+fn test_anthropic_to_openai_stream_message_stop() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::MessageStop { stop_reason: Some("end_turn".into()) },
@@ -172,7 +172,7 @@ fn test_anthropic_stream_to_openai_message_stop() {
 }
 
 #[test]
-fn test_anthropic_stream_with_partial_json_to_openai() {
+fn test_anthropic_to_openai_stream_with_partial_json() {
     let chunk = a::StreamChunk {
         id: "msg_123".into(), model: "claude-sonnet-4".into(),
         event: a::StreamEvent::ContentBlockDelta {
@@ -194,7 +194,7 @@ fn test_anthropic_stream_with_partial_json_to_openai() {
 // =============================================================================
 
 #[test]
-fn test_anthropic_thinking_to_openai() {
+fn test_anthropic_to_openai_thinking() {
     let msg = a::Message {
         role: a::Role::Assistant,
         content: a::Content::Parts(vec![
@@ -216,7 +216,7 @@ fn test_anthropic_thinking_to_openai() {
 }
 
 #[test]
-fn test_anthropic_document_to_openai() {
+fn test_anthropic_to_openai_document() {
     let msg = a::Message {
         role: a::Role::User,
         content: a::Content::Parts(vec![
@@ -243,10 +243,26 @@ fn test_anthropic_document_to_openai() {
 // =============================================================================
 
 #[test]
-fn test_role_conversion_anthropic_to_openai() {
+fn test_anthropic_to_openai_role_conversion() {
     use aidapter::openai::prefix::OpenAIRole;
     assert_eq!(serde_json::to_string(&OpenAIRole::from(a::Role::System)).unwrap(), "\"system\"");
     assert_eq!(serde_json::to_string(&OpenAIRole::from(a::Role::User)).unwrap(), "\"user\"");
     assert_eq!(serde_json::to_string(&OpenAIRole::from(a::Role::Assistant)).unwrap(), "\"assistant\"");
     assert_eq!(serde_json::to_string(&OpenAIRole::from(a::Role::Tool)).unwrap(), "\"tool\"");
+}
+
+#[test]
+fn test_anthropic_to_openai_model_info() {
+    let a_m = a::ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025-01-01T00:00:00Z".into(), capabilities: None };
+    let o_m = o::ModelInfo::from(&a_m);
+    assert_eq!(o_m.id, "c1");
+    assert_eq!(o_m.object, "model");
+    assert_eq!(o_m.owned_by, "anthropic");
+}
+
+#[test]
+fn test_anthropic_to_openai_model_list() {
+    let a_resp = a::ModelList { data: vec![a::ModelInfo { id: "c1".into(), model_type: "model".into(), display_name: "C1".into(), created_at: "2025".into(), capabilities: None }], has_more: true, first_id: None, last_id: None };
+    let o_resp = o::ModelList::from(&a_resp);
+    assert_eq!(o_resp.data.len(), 1);
 }

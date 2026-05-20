@@ -42,3 +42,5 @@ pub use super::types::ContentEmbedding as GeminiContentEmbedding;
 pub use super::types::TaskType as GeminiTaskType;
 pub use super::types::ErrorResponse as GeminiErrorResponse;
 pub use super::types::ErrorDetail as GeminiErrorDetail;
+pub use super::types::ModelInfo as GeminiModelInfo;
+pub use super::types::ModelList as GeminiModelList;
