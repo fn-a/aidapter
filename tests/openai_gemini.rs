@@ -294,3 +294,67 @@ fn test_openai_to_gemini_model_list() {
     assert_eq!(g_resp.models[1].name, "models/g2");
     assert!(g_resp.next_page_token.is_none());
 }
+
+#[test]
+fn test_openai_to_gemini_embed_request() {
+    let o_req = o::EmbedRequest { input: o::EmbedInput::Text("Hi".into()), model: "t1".into(), encoding_format: None, dimensions: Some(512), user: None };
+    let g_req = g::EmbedRequest::from(&o_req);
+    match &g_req.content.parts[0] { g::Part::Text(t) => assert_eq!(t, "Hi"), _ => panic!("Expected Text") }
+    assert_eq!(g_req.output_dimensionality, Some(512));
+}
+
+#[test]
+fn test_openai_to_gemini_embed_batch_request() {
+    let o_req = o::EmbedRequest {
+        input: o::EmbedInput::Texts(vec!["A".into(), "B".into()]),
+        model: "t1".into(),
+        encoding_format: None,
+        dimensions: Some(512),
+        user: None,
+    };
+    let g_batch = g::BatchEmbedRequest::from(&o_req);
+    assert_eq!(g_batch.requests.len(), 1);
+    let g_req = &g_batch.requests[0];
+    assert_eq!(g_req.model, "t1");
+    assert_eq!(g_req.output_dimensionality, Some(512));
+    assert_eq!(g_req.content.parts.len(), 2);
+}
+
+#[test]
+fn test_openai_to_gemini_embed_request_multi_input() {
+    let o_req = o::EmbedRequest { input: o::EmbedInput::Texts(vec!["A".into(), "B".into()]), model: "t1".into(), encoding_format: None, dimensions: None, user: None };
+    let g_req = g::EmbedRequest::from(&o_req);
+    assert_eq!(g_req.content.parts.len(), 2);
+}
+
+#[test]
+fn test_openai_to_gemini_embed_data_conversion() {
+    let o_data = o::EmbedData { object: "embedding".into(), embedding: vec![0.5, 0.6], index: 0 };
+    let g_ce = g::ContentEmbedding::from(&o_data);
+    assert_eq!(g_ce.values, vec![0.5, 0.6]);
+}
+
+#[test]
+fn test_openai_to_gemini_embed_response() {
+    let o_resp = o::EmbedResponse { object: "list".into(), data: vec![o::EmbedData { object: "embedding".into(), embedding: vec![0.1, 0.2], index: 0 }], model: "m".into(), usage: o::EmbedUsage { prompt_tokens: 1, total_tokens: 1 } };
+    // 单次响应：取第一个 embedding
+    assert_eq!(g::EmbedResponse::from(&o_resp).embedding.values, vec![0.1, 0.2]);
+}
+
+#[test]
+fn test_openai_to_gemini_embed_batch_response() {
+    // OpenAI 多 embedding → Gemini BatchEmbedResponse
+    let o_resp = o::EmbedResponse {
+        object: "list".into(),
+        data: vec![
+            o::EmbedData { object: "embedding".into(), embedding: vec![0.1, 0.2], index: 0 },
+            o::EmbedData { object: "embedding".into(), embedding: vec![0.3, 0.4], index: 1 },
+        ],
+        model: "m".into(),
+        usage: o::EmbedUsage { prompt_tokens: 2, total_tokens: 2 },
+    };
+    let g_batch = g::BatchEmbedResponse::from(&o_resp);
+    assert_eq!(g_batch.embeddings.len(), 2);
+    assert_eq!(g_batch.embeddings[0].values, vec![0.1, 0.2]);
+    assert_eq!(g_batch.embeddings[1].values, vec![0.3, 0.4]);
+}

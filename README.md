@@ -12,9 +12,9 @@ A unified Rust library for accessing multiple AI service providers through a sta
 
 | Provider | Chat | Embeddings | Model List |
 |----------|------|------------|------------|
-| OpenAI | ✅ | ❌ | ❌ |
-| Anthropic | ✅ | ❌ | ❌ |
-| Google Gemini | ✅ | ❌ | ❌ |
+| OpenAI | ✅ | ✅ | ✅ |
+| Anthropic | ✅ | ❌ | ✅ |
+| Google Gemini | ✅ | ✅ | ✅ |
 
 ## Architecture
 

@@ -6,13 +6,16 @@ use crate::gemini::prefix::{
     GeminiChatRequest, GeminiChatResponse, GeminiPart, GeminiRole, GeminiContent,
     GeminiToolConfig, GeminiFunctionDeclaration, GeminiFunctionCallingMode,
     GeminiStreamChunk, GeminiModelInfo, GeminiModelList,
+    GeminiContentEmbedding, GeminiEmbedRequest, GeminiEmbedResponse,
+    GeminiBatchEmbedRequest, GeminiBatchEmbedResponse,
 };
 
 use super::types::{
     ChatRequest, ChatResponse, Usage, Message, MessageContent, Role, Choice,
     StreamChunk, StreamChoice, StreamDelta, Tool, ToolChoice, ToolCall, 
     Function, FunctionName, FunctionCall, ContentPart, PartImageUrl, Stop,
-    ModelInfo, ModelList,
+    ModelInfo, ModelList, EmbedData, EmbedInput, EmbedUsage,
+    EmbedRequest, EmbedResponse,
 };
 
 // =============================================================================
@@ -480,6 +483,79 @@ impl From<&GeminiModelList> for ModelList {
         ModelList {
             object: "list".into(),
             data: resp.models.iter().map(|m| ModelInfo::from(m)).collect(),
+        }
+    }
+}
+
+// =============================================================================
+// Embed 转换: Gemini → OpenAI
+// =============================================================================
+
+impl From<&GeminiEmbedRequest> for EmbedRequest {
+    fn from(req: &GeminiEmbedRequest) -> Self {
+        // 从 Gemini Content 提取文本作为 OpenAI input
+        let text: Vec<String> = req.content.parts.iter()
+            .filter_map(|p| match p {
+                GeminiPart::Text(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        let input = match text.len() {
+            0 => EmbedInput::Text(String::new()),
+            1 => EmbedInput::Text(text.into_iter().next().unwrap()),
+            _ => EmbedInput::Texts(text),
+        };
+        EmbedRequest {
+            input,
+            model: req.model.clone(),
+            encoding_format: None,
+            dimensions: req.output_dimensionality.map(|d| d as usize),
+            user: None,
+        }
+    }
+}
+
+impl From<&GeminiBatchEmbedRequest> for EmbedRequest {
+    fn from(req: &GeminiBatchEmbedRequest) -> Self {
+        req.requests.first().map(|r| EmbedRequest::from(r))
+            .unwrap_or(EmbedRequest {
+                input: EmbedInput::Text(String::new()),
+                model: String::new(),
+                encoding_format: None,
+                dimensions: None,
+                user: None,
+            })
+    }
+}
+
+impl From<&GeminiContentEmbedding> for EmbedData {
+    fn from(d: &GeminiContentEmbedding) -> Self {
+        EmbedData {
+            object: "embedding".into(),
+            index: 0,
+            embedding: d.values.clone(),
+        }
+    }
+}
+
+impl From<&GeminiBatchEmbedResponse> for EmbedResponse {
+    fn from(resp: &GeminiBatchEmbedResponse) -> Self {
+        EmbedResponse {
+            object: "list".into(),
+            data: resp.embeddings.iter().map(|d| EmbedData::from(d)).collect(),
+            model: String::new(),
+            usage: EmbedUsage { prompt_tokens: 0, total_tokens: 0 },
+        }
+    }
+}
+
+impl From<&GeminiEmbedResponse> for EmbedResponse {
+    fn from(resp: &GeminiEmbedResponse) -> Self {
+        EmbedResponse {
+            object: "list".into(),
+            data: vec![EmbedData::from(&resp.embedding)],
+            model: String::new(),
+            usage: EmbedUsage { prompt_tokens: 0, total_tokens: 0 },
         }
     }
 }

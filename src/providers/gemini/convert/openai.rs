@@ -4,13 +4,15 @@ use crate::openai::prefix::{
     OpenAIChatRequest, OpenAIChatResponse, OpenAITool, OpenAIToolChoice, OpenAIMessage,
     OpenAIMessageContent, OpenAIStop, OpenAIFunctionName, OpenAIContentPart, OpenAIToolCall, 
     OpenAIStreamChunk, OpenAIInputAudioFormat, OpenAIModelInfo, OpenAIModelList,
+    OpenAIEmbedRequest, OpenAIEmbedResponse, OpenAIEmbedInput, OpenAIEmbedData,
 };
 
 use super::types::{
     ChatRequest, ChatResponse, Content, Part, Role, Candidate, UsageMetadata, Schema,
     FunctionDeclaration, FunctionCallingMode, FunctionCallingConfig, GenerationConfig,
     Tool, ToolConfig, FunctionCall, FinishReason, StreamChunk, FunctionResponse, Blob,
-    FileData, ModelInfo, ModelList,
+    FileData, ModelInfo, ModelList, EmbedRequest, EmbedResponse, ContentEmbedding,
+    BatchEmbedRequest, BatchEmbedResponse,
 };
 
 // =============================================================================
@@ -488,5 +490,63 @@ impl From<&OpenAIModelList> for ModelList {
             models: resp.data.iter().map(|m| ModelInfo::from(m)).collect(),
             next_page_token: None,
         }
+    }
+}
+
+// =============================================================================
+// Embed 转换: OpenAI → Gemini
+// =============================================================================
+
+impl From<&OpenAIEmbedRequest> for EmbedRequest {
+    fn from(req: &OpenAIEmbedRequest) -> Self {
+        // 将 OpenAI input 提取为文本放入 Gemini Content
+        let texts: Vec<String> = match &req.input {
+            OpenAIEmbedInput::Text(s) => vec![s.clone()],
+            OpenAIEmbedInput::Texts(v) => v.clone(),
+        };
+        EmbedRequest {
+            model: req.model.clone(),
+            content: Content {
+                role: None,
+                parts: texts.into_iter().map(|t| Part::Text(t)).collect(),
+            },
+            task_type: None,
+            title: None,
+            output_dimensionality: req.dimensions.map(|d| d as u32),
+        }
+    }
+}
+
+impl From<&OpenAIEmbedRequest> for BatchEmbedRequest {
+    fn from(req: &OpenAIEmbedRequest) -> Self {
+        BatchEmbedRequest {
+            requests: vec![EmbedRequest::from(req)],
+        }
+    }
+}
+
+impl From<&OpenAIEmbedData> for ContentEmbedding {
+    fn from(d: &OpenAIEmbedData) -> Self {
+        ContentEmbedding {
+            values: d.embedding.clone(),
+        }
+    }
+}
+
+impl From<&OpenAIEmbedResponse> for BatchEmbedResponse {
+    fn from(resp: &OpenAIEmbedResponse) -> Self {
+        BatchEmbedResponse {
+            embeddings: resp.data.iter().map(|d| ContentEmbedding::from(d)).collect(),
+        }
+    }
+}
+
+impl From<&OpenAIEmbedResponse> for EmbedResponse {
+    fn from(resp: &OpenAIEmbedResponse) -> Self {
+        // 向后兼容：取第一个，无数据时返回空向量
+        let embedding = resp.data.first()
+            .map(|d| ContentEmbedding::from(d))
+            .unwrap_or(ContentEmbedding { values: vec![] });
+        EmbedResponse { embedding }
     }
 }

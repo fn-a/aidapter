@@ -261,3 +261,73 @@ fn test_gemini_to_openai_model_name_no_prefix() {
     let g_m = g::ModelInfo { name: "gemini-pro".into(), version: "1".into(), display_name: "GP".into(), description: "d".into(), input_token_limit: 1, output_token_limit: 1, supported_generation_methods: vec![], base_model_id: None, temperature: None, top_p: None, top_k: None };
     assert_eq!(o::ModelInfo::from(&g_m).id, "gemini-pro");
 }
+
+#[test]
+fn test_gemini_to_openai_embed_request() {
+    let g_req = g::EmbedRequest { model: "models/t1".into(), content: g::Content { role: None, parts: vec![g::Part::Text("Hello".into())] }, task_type: None, title: None, output_dimensionality: Some(256) };
+    let o_req = o::EmbedRequest::from(&g_req);
+    assert_eq!(o_req.model, "models/t1");
+    assert_eq!(o_req.dimensions, Some(256));
+}
+
+#[test]
+fn test_gemini_to_openai_embed_batch_request() {
+    let g_batch = g::BatchEmbedRequest {
+        requests: vec![
+            g::EmbedRequest {
+                model: "models/t1".into(),
+                content: g::Content { role: None, parts: vec![g::Part::Text("Hello".into())] },
+                task_type: None, title: None, output_dimensionality: Some(128),
+            },
+            g::EmbedRequest {
+                model: "models/t2".into(),
+                content: g::Content { role: None, parts: vec![g::Part::Text("World".into())] },
+                task_type: None, title: None, output_dimensionality: None,
+            },
+        ],
+    };
+    // 批量请求转为单个 OpenAI 请求时取第一个
+    let o_req = o::EmbedRequest::from(&g_batch);
+    assert_eq!(o_req.model, "models/t1");
+    assert_eq!(o_req.dimensions, Some(128));
+}
+
+#[test]
+fn test_gemini_to_openai_embed_request_multi_text() {
+    let g_req = g::EmbedRequest { model: "m".into(), content: g::Content { role: None, parts: vec![g::Part::Text("A".into()), g::Part::Text("B".into())] }, task_type: None, title: None, output_dimensionality: None };
+    let o_req = o::EmbedRequest::from(&g_req);
+    match o_req.input { o::EmbedInput::Texts(v) => assert_eq!(v.len(), 2), _ => panic!("Expected Texts") }
+}
+
+#[test]
+fn test_gemini_to_openai_content_embedding_conversion() {
+    let g_ce = g::ContentEmbedding { values: vec![0.1, 0.2, 0.3] };
+    let o_data = o::EmbedData::from(&g_ce);
+    assert_eq!(o_data.embedding, vec![0.1, 0.2, 0.3]);
+    assert_eq!(o_data.object, "embedding");
+    assert_eq!(o_data.index, 0);
+}
+
+#[test]
+fn test_gemini_to_openai_embed_response() {
+    let g_resp = g::EmbedResponse { embedding: g::ContentEmbedding { values: vec![0.1, 0.2] } };
+    let o_resp = o::EmbedResponse::from(&g_resp);
+    assert_eq!(o_resp.data[0].embedding, vec![0.1, 0.2]);
+}
+
+#[test]
+fn test_gemini_to_openai_embed_batch_response() {
+    let g_batch = g::BatchEmbedResponse {
+        embeddings: vec![
+            g::ContentEmbedding { values: vec![0.1, 0.2] },
+            g::ContentEmbedding { values: vec![0.3, 0.4] },
+        ],
+    };
+    let o_resp = o::EmbedResponse::from(&g_batch);
+    assert_eq!(o_resp.object, "list");
+    assert_eq!(o_resp.data.len(), 2);
+    assert_eq!(o_resp.data[0].embedding, vec![0.1, 0.2]);
+    assert_eq!(o_resp.data[0].index, 0);
+    assert_eq!(o_resp.data[1].embedding, vec![0.3, 0.4]);
+    assert_eq!(o_resp.data[1].index, 0);
+}
